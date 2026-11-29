@@ -33,6 +33,13 @@ class AppServiceProvider extends ServiceProvider
         // Techo general por usuario (o por IP sin sesión), muy por encima del uso
         // normal: solo frena abusos. Las rutas sensibles llevan además su propio
         // throttle más estricto (login, búsqueda de amigos, importaciones...).
+        // Login: por IP y además por email, para que cambiar de IP (o falsear la cabecera) no
+        // permita probar contraseñas de una misma cuenta sin límite.
+        RateLimiter::for('login', fn (Request $request) => [
+            Limit::perMinute(6)->by('login-ip|'.$request->ip()),
+            Limit::perMinute(10)->by('login-email|'.mb_strtolower((string) $request->input('email'))),
+        ]);
+
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(300)
             ->by('api|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
 

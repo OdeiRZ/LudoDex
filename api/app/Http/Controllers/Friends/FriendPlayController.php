@@ -42,7 +42,7 @@ class FriendPlayController extends Controller
                     'game',
                     // lower() en ambos lados: ver PlayController (`like` distingue
                     // mayúsculas en PostgreSQL, no en SQLite).
-                    fn ($gameQuery) => $gameQuery->whereRaw('lower(name) like ?', ['%'.mb_strtolower($request->string('search')->toString()).'%']),
+                    fn ($gameQuery) => $gameQuery->whereRaw('lower(name) like ? escape \'\\\'', ['%'.addcslashes(mb_strtolower($request->string('search')->toString()), '%_\\').'%']),
                 ),
             )
             ->orderByDesc('played_at')

@@ -131,3 +131,16 @@ it('paginates at 20 per page', function () {
         ->assertJsonPath('meta.total', 25)
         ->assertJsonPath('meta.last_page', 2);
 });
+
+it('treats % and _ in the search as literal characters, not wildcards', function () {
+    $user = actingAsUser();
+    $plain = Game::factory()->create(['name' => 'Catan']);
+    $percent = Game::factory()->create(['name' => '100% Wild']);
+    foreach ([$plain, $percent] as $game) {
+        $user->plays()->create(['game_id' => $game->id, 'played_at' => now()->toDateString(), 'quantity' => 1, 'bgg_play_id' => fake()->unique()->numberBetween(1, 9_999_999)]);
+    }
+
+    $names = collect($this->getJson('/api/plays?search=%25')->assertOk()->json('data'))->pluck('game.name')->all();
+
+    expect($names)->toBe(['100% Wild']);
+});

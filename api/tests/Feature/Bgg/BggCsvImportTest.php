@@ -487,3 +487,24 @@ it('stores a null bgg_rank when the csv rank is 0, since that means unranked, no
     $game = Game::where('bgg_id', 8)->first();
     expect($game->bgg_rank)->toBeNull();
 });
+
+it('ignores out-of-range values instead of aborting the import (PostgreSQL is strict about column ranges)', function () {
+    actingAsUser();
+
+    $longName = str_repeat('N', 300);
+    $file = csvUpload(CSV_HEADER, [
+        // weight 12 (> decimal(3,2)), year 99999 (> smallint), age text far over 20 chars.
+        [$longName, '777', 'standalone', '1', '0', '""', '12', '30', '60', '99999', '100', '7.5', '"'.str_repeat('9', 40).'"', '1', '4'],
+        // bgg_id beyond a 32-bit integer: the row is skipped, not a 500.
+        ['"Id enorme"', '5000000000', 'standalone', '1', '0', '""', '2.5', ...CSV_EXTRA, '1', '4'],
+    ]);
+
+    postCsv($file)->assertOk()->assertJsonPath('data.imported_count', 1);
+
+    $game = Game::where('bgg_id', 777)->first();
+    expect($game)->not->toBeNull()
+        ->and(mb_strlen($game->name))->toBe(255)
+        ->and($game->weight)->toBeNull()
+        ->and($game->year_published)->toBeNull()
+        ->and(mb_strlen($game->min_age))->toBe(20);
+});

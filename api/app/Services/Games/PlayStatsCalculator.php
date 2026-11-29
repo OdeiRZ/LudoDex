@@ -98,7 +98,10 @@ class PlayStatsCalculator
         // needs to run unchanged against both sqlite (local) and Postgres
         // (Neon prod). Only two columns fetched, same "small enough to
         // pull in full" reasoning $playCounts above already relies on.
-        $monthlyRows = $user->plays()->toBase()->select('played_at', 'quantity')->get();
+        $monthlyRows = $user->plays()->toBase()
+            ->where('played_at', '>=', now()->startOfMonth()->subMonths(11)->toDateString())
+            ->select('played_at', 'quantity')
+            ->get();
 
         // startOfMonth() first, then subtract - subMonths() on a bare
         // now() overflows into the *next* month whenever the current

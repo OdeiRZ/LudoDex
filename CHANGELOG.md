@@ -7,6 +7,40 @@ proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Revisión y auditoría de noviembre (2.ª parte)
+
+- **`translations:sync` más robusto.** Un 200 de producción sin lista `data` (p. ej.
+  la página de arranque de Render) ya no se toma por "no hay traducciones" y
+  empuja todo el catálogo: el comando falla. Los envíos van de 200 en 200 (el
+  endpoint admite 200 por petición y 20.000 caracteres por descripción), una sola
+  consulta `Game::translated()` para el comando y el endpoint, el endpoint lee filas
+  simples y la parte local solo toca los juegos sin descripción. Los errores explican
+  el 403, el 404 y el 429.
+- **Dependencias:** Laravel 12.71 y Symfony actualizados (15 avisos de `composer
+  audit`, entre ellos inyección de cabeceras de correo); `composer audit` pasa a
+  un trabajo aparte del CI, como el de npm.
+- **Login:** límite por IP **y** por email (cambiar de IP ya no permite probar
+  contraseñas de una cuenta sin tope).
+- **Importación CSV con valores fuera de rango:** un `avgweight` de 12, un nombre
+  de 300 caracteres o un `objectid` mayor que un entero de 32 bits abortaban toda la
+  importación con un 500 en PostgreSQL (SQLite lo toleraba y los tests no lo veían).
+  Ahora el dato se ignora, el nombre se recorta a 255 y la fila con id imposible se
+  salta.
+- **Estadísticas:** solo se leen las partidas de los 12 meses que se muestran, no
+  todo el historial.
+- La búsqueda de partidas trata `%` y `_` como texto, no como comodines; mecánicas y
+  categorías admiten 30 por juego; dos altas simultáneas del mismo `bgg_id` ya no dan
+  500 (la segunda reutiliza la fila); cambiar el email es una sola escritura (una
+  caída entre dos ya no deja el email nuevo como verificado).
+- **Pendiente (auditoría, sin aplicar; algunos piden decisión tuya):** importación de
+  partidas síncrona que puede ocupar los 4 trabajadores del servidor (pasarla a cola);
+  endpoint de borrado de cuenta; catálogo compartido envenenable con un `bgg_id` falso
+  e `image_url` arbitraria; enumeración de cuentas en el registro; emails sensibles a
+  mayúsculas; suplantación por `bgg_username` repetido; correo de solicitud de
+  amistad desde cuentas sin verificar; comprobar `CF-Connecting-IP` en producción;
+  limpieza de `bgg_imports` y tokens caducados (no hay planificador en Render);
+  token del enlace público en claro; pruebas contra PostgreSQL en el CI.
+
 ### Revisión de noviembre: detalles de la colección, partidas y web
 
 - **Corregido: un 403 falso al guardar sin cambios un juego compartido** con

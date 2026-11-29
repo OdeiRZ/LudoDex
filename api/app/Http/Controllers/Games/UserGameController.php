@@ -9,6 +9,7 @@ use App\Http\Resources\UserGameResource;
 use App\Models\Game;
 use App\Models\UserGame;
 use App\Services\GameTaxonomySyncer;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -52,8 +53,23 @@ class UserGameController extends Controller
                     ]);
                 }
             } else {
-                $game = Game::create($request->safe()->except(['mechanics', 'categories', 'status']));
-                $this->taxonomySyncer->sync($game, $request->validated('mechanics', []), $request->validated('categories', []));
+                try {
+                    // Propia transacción: en PostgreSQL una violación única aborta la actual.
+                    $game = DB::transaction(function () use ($request) {
+                        $created = Game::create($request->safe()->except(['mechanics', 'categories', 'status']));
+                        $this->taxonomySyncer->sync($created, $request->validated('mechanics', []), $request->validated('categories', []));
+
+                        return $created;
+                    });
+                } catch (UniqueConstraintViolationException $e) {
+                    // Otra petición simultánea creó ese bgg_id entre el exists() y el create():
+                    // se reutiliza su fila, igual que en el caso normal de arriba.
+                    $game = $bggId !== null ? Game::where('bgg_id', $bggId)->first() : null;
+
+                    if ($game === null) {
+                        throw $e;
+                    }
+                }
             }
 
             return $request->user()->games()->create([

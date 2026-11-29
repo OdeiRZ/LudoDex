@@ -28,6 +28,10 @@ use Illuminate\Validation\ValidationException;
  */
 class BggCsvImportService
 {
+    private const MAX_INT = 2_147_483_647;
+
+    private const MAX_SMALLINT = 32_767;
+
     private const REQUIRED_COLUMNS = [
         'objectname', 'objectid', 'itemtype', 'own', 'wishlist', 'privatecomment', 'avgweight',
         'minplaytime', 'maxplaytime', 'yearpublished', 'rank', 'average', 'bggrecagerange',
@@ -124,33 +128,34 @@ class BggCsvImportService
 
                 $bggId = (int) $data['objectid'];
 
-                if ($bggId <= 0) {
+                // Fuera del rango de la columna (int de 32 bits) PostgreSQL abortaba toda la importación.
+                if ($bggId <= 0 || $bggId > self::MAX_INT) {
                     continue;
                 }
 
-                $attributes = ['name' => $data['objectname']];
+                $attributes = ['name' => mb_substr(trim($data['objectname']), 0, 255)];
 
-                $weight = $this->parsePositiveFloat($data['avgweight']);
+                $weight = $this->parsePositiveFloat($data['avgweight'], 9.99);
                 if ($weight !== null) {
                     $attributes['weight'] = $weight;
                 }
 
-                $rating = $this->parsePositiveFloat($data['average']);
+                $rating = $this->parsePositiveFloat($data['average'], 99.99);
                 if ($rating !== null) {
                     $attributes['rating'] = $rating;
                 }
 
-                $minPlaytime = $this->parsePositiveInt($data['minplaytime']);
+                $minPlaytime = $this->parsePositiveInt($data['minplaytime'], self::MAX_SMALLINT);
                 if ($minPlaytime !== null) {
                     $attributes['min_playtime_minutes'] = $minPlaytime;
                 }
 
-                $maxPlaytime = $this->parsePositiveInt($data['maxplaytime']);
+                $maxPlaytime = $this->parsePositiveInt($data['maxplaytime'], self::MAX_SMALLINT);
                 if ($maxPlaytime !== null) {
                     $attributes['max_playtime_minutes'] = $maxPlaytime;
                 }
 
-                $yearPublished = $this->parsePositiveInt($data['yearpublished']);
+                $yearPublished = $this->parsePositiveInt($data['yearpublished'], self::MAX_SMALLINT);
                 if ($yearPublished !== null) {
                     $attributes['year_published'] = $yearPublished;
                 }
@@ -159,22 +164,22 @@ class BggCsvImportService
                 // to place it), not "we don't know" - parsePositiveInt
                 // already turns that into null, which is exactly what we
                 // want stored.
-                $rank = $this->parsePositiveInt($data['rank']);
+                $rank = $this->parsePositiveInt($data['rank'], self::MAX_INT);
                 if ($rank !== null) {
                     $attributes['bgg_rank'] = $rank;
                 }
 
-                $minAge = trim($data['bggrecagerange']);
+                $minAge = mb_substr(trim($data['bggrecagerange']), 0, 20);
                 if ($minAge !== '') {
                     $attributes['min_age'] = $minAge;
                 }
 
-                $minPlayers = $this->parsePositiveInt($data['minplayers']);
+                $minPlayers = $this->parsePositiveInt($data['minplayers'], self::MAX_SMALLINT);
                 if ($minPlayers !== null) {
                     $attributes['min_players'] = $minPlayers;
                 }
 
-                $maxPlayers = $this->parsePositiveInt($data['maxplayers']);
+                $maxPlayers = $this->parsePositiveInt($data['maxplayers'], self::MAX_SMALLINT);
                 if ($maxPlayers !== null) {
                     $attributes['max_players'] = $maxPlayers;
                 }
@@ -403,18 +408,20 @@ class BggCsvImportService
         return null;
     }
 
-    private function parsePositiveFloat(string $raw): ?float
+    // Un valor fuera del rango de su columna (PostgreSQL es estricto; SQLite lo tolera y
+    // los tests no lo veían) tumbaba toda la importación con un 500: se ignora ese dato.
+    private function parsePositiveFloat(string $raw, float $max): ?float
     {
         $value = (float) $raw;
 
-        return $value > 0 ? round($value, 2) : null;
+        return $value > 0 && $value <= $max ? round($value, 2) : null;
     }
 
-    private function parsePositiveInt(string $raw): ?int
+    private function parsePositiveInt(string $raw, int $max): ?int
     {
         $value = (int) $raw;
 
-        return $value > 0 ? $value : null;
+        return $value > 0 && $value <= $max ? $value : null;
     }
 
     /**

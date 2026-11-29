@@ -55,7 +55,9 @@ class ProfileController extends Controller
             $attributes['avatar_url'] = null;
         }
 
-        $user->update($attributes);
+        // Una sola escritura: con el email nuevo se anula también la verificación. En dos
+        // pasos, una caída entre ambos dejaba el email nuevo marcado como verificado.
+        $user->forceFill($emailChanged ? [...$attributes, 'email_verified_at' => null] : $attributes)->save();
 
         // Hallazgo de una auditoría de seguridad: cambiar el email dejaba
         // email_verified_at intacto, así que la cuenta quedaba con una
@@ -68,7 +70,6 @@ class ProfileController extends Controller
         // forceFill() lo salta explícitamente, sin abrir esa columna a
         // asignación en masa desde ningún otro sitio.
         if ($emailChanged) {
-            $user->forceFill(['email_verified_at' => null])->save();
 
             // Caught broadly and only logged, not left to propagate - same
             // reasoning as FriendshipService::sendRequest(): the profile

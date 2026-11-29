@@ -100,6 +100,24 @@ jobs:
       - name: npm audit (production)
         run: npm audit --omit=dev --audit-level=high
 
+  # Lo mismo para las dependencias de PHP: aparte y fuera de `needs` de deploy.
+  composer-audit:
+    name: Backend dependency audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.3'
+
+      - name: composer audit
+        run: composer audit
+
   # Prueba de humo de principio a fin: el build de la app contra el API real con
   # una SQLite desechable, en un Chrome de verdad (ver web/playwright.config.ts).
   # Informativo de momento: NO bloquea el despliegue (no está en `needs` de

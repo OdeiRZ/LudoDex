@@ -37,7 +37,7 @@ class PlayController extends Controller
                     // lower() en ambos lados: `like` distingue mayúsculas en PostgreSQL
                     // (producción) pero no en SQLite (tests y local), así que "catan" no
                     // encontraba "Catan" solo en producción.
-                    fn ($gameQuery) => $gameQuery->whereRaw('lower(name) like ?', ['%'.mb_strtolower($request->string('search')->toString()).'%']),
+                    fn ($gameQuery) => $gameQuery->whereRaw('lower(name) like ? escape \'\\\'', ['%'.addcslashes(mb_strtolower($request->string('search')->toString()), '%_\\').'%']),
                 ),
             )
             ->orderByDesc('played_at')

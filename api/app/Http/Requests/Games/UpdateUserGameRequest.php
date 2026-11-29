@@ -62,9 +62,9 @@ class UpdateUserGameRequest extends FormRequest
                 },
             ],
 
-            'mechanics' => ['sometimes', 'array'],
+            'mechanics' => ['sometimes', 'array', 'max:30'],
             'mechanics.*' => ['string', 'max:255'],
-            'categories' => ['sometimes', 'array'],
+            'categories' => ['sometimes', 'array', 'max:30'],
             'categories.*' => ['string', 'max:255'],
 
             'status' => ['sometimes', Rule::in(['owned', 'wishlist'])],

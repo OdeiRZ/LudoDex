@@ -35,9 +35,9 @@ class StoreUserGameRequest extends FormRequest
             'has_campaign' => ['boolean'],
             'base_game_id' => ['nullable', 'ulid', 'exists:games,id'],
 
-            'mechanics' => ['array'],
+            'mechanics' => ['array', 'max:30'],
             'mechanics.*' => ['string', 'max:255'],
-            'categories' => ['array'],
+            'categories' => ['array', 'max:30'],
             'categories.*' => ['string', 'max:255'],
 
             'status' => ['required', Rule::in(['owned', 'wishlist'])],
