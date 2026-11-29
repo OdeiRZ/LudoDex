@@ -28,16 +28,18 @@ use Illuminate\Http\Request;
  */
 class GameTranslationBackfillController extends Controller
 {
+    public const MAX_PER_REQUEST = 200;
+
     public function index(Request $request): JsonResponse
     {
         $this->authorizeOwner($request);
 
-        return response()->json(['data' => Game::query()
-            ->whereNotNull('bgg_id')
-            ->whereNotNull('description_es')
+        // toBase(): plain rows, without hydrating one Eloquent model per game.
+        return response()->json(['data' => Game::translated()
             ->orderBy('bgg_id')
+            ->toBase()
             ->get(['bgg_id', 'description_es'])
-            ->map(fn (Game $game) => ['bgg_id' => $game->bgg_id, 'description_es' => $game->description_es])
+            ->map(fn (object $row) => ['bgg_id' => $row->bgg_id, 'description_es' => $row->description_es])
             ->values()]);
     }
 
@@ -46,9 +48,10 @@ class GameTranslationBackfillController extends Controller
         $this->authorizeOwner($request);
 
         $validated = $request->validate([
-            'games' => ['required', 'array'],
+            // The command sends them in chunks of this size; the cap keeps one request bounded.
+            'games' => ['required', 'array', 'max:'.self::MAX_PER_REQUEST],
             'games.*.bgg_id' => ['required', 'integer'],
-            'games.*.description_es' => ['required', 'string'],
+            'games.*.description_es' => ['required', 'string', 'max:20000'],
         ]);
 
         $updated = 0;

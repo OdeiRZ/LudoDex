@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -48,6 +49,19 @@ class Game extends Model
     /**
      * @return BelongsToMany<Mechanic, $this>
      */
+    /**
+     * Games with a Spanish description and a BGG id: the rows `translations:sync` exchanges
+     * with production. One definition for both sides (the command and the endpoint), so
+     * the filter can't drift apart.
+     *
+     * @param  Builder<Game>  $query
+     * @return Builder<Game>
+     */
+    public function scopeTranslated(Builder $query): Builder
+    {
+        return $query->whereNotNull('bgg_id')->whereNotNull('description_es');
+    }
+
     public function mechanics(): BelongsToMany
     {
         return $this->belongsToMany(Mechanic::class);

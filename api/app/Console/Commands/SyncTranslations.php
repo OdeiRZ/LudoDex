@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Http\Controllers\Games\GameTranslationBackfillController;
 use App\Models\Game;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
@@ -57,11 +58,10 @@ class SyncTranslations extends Command
     /** @return array<int, array{bgg_id: int, description_es: string}> */
     private function translatedGames(): array
     {
-        return Game::query()
-            ->whereNotNull('bgg_id')
-            ->whereNotNull('description_es')
+        return Game::translated()
+            ->toBase()
             ->get(['bgg_id', 'description_es'])
-            ->map(fn (Game $game) => ['bgg_id' => $game->bgg_id, 'description_es' => $game->description_es])
+            ->map(fn (object $row) => ['bgg_id' => $row->bgg_id, 'description_es' => $row->description_es])
             ->all();
     }
 
@@ -71,13 +71,29 @@ class SyncTranslations extends Command
         $response = Http::withToken($apiToken)->get("{$apiUrl}/games/translations");
 
         if ($response->failed()) {
-            $this->error("Could not fetch production's own game list (HTTP {$response->status()}).");
+            $hint = match ($response->status()) {
+                403 => ' - the PROD_API_TOKEN account must be the one in OWNER_EMAIL',
+                404 => ' - production may not have the translations endpoint deployed yet',
+                429 => ' - rate limited, wait a minute and retry',
+                default => '',
+            };
+            $this->error("Could not fetch production's translations (HTTP {$response->status()}){$hint}.");
 
             return null;
         }
 
-        return collect($response->json('data'))
-            ->filter(fn (array $game) => $game['bgg_id'] !== null && $game['description_es'] !== null)
+        // A 200 that is not our JSON (a proxy or cold-start page) must not read as "production has
+        // no translations" and trigger a push of the whole local catalog.
+        $data = $response->json('data');
+
+        if (! is_array($data)) {
+            $this->error('Production answered without a "data" list - is PROD_API_URL the API root?');
+
+            return null;
+        }
+
+        return collect($data)
+            ->filter(fn ($game) => is_array($game) && isset($game['bgg_id'], $game['description_es']))
             ->map(fn (array $game) => ['bgg_id' => $game['bgg_id'], 'description_es' => $game['description_es']])
             ->values()
             ->all();
@@ -103,16 +119,22 @@ class SyncTranslations extends Command
         // Same endpoint the manual process already used - it only ever
         // fills a null description_es, so this can't clobber a translation
         // production already has (e.g. one made there since the last sync).
-        $response = Http::withToken($apiToken)
-            ->post("{$apiUrl}/games/backfill-translations", ['games' => $missingOnProd->all()]);
+        $updated = 0;
 
-        if ($response->failed()) {
-            $this->error("Pushing to production failed (HTTP {$response->status()}).");
+        foreach ($missingOnProd->chunk(GameTranslationBackfillController::MAX_PER_REQUEST) as $chunk) {
+            $response = Http::withToken($apiToken)
+                ->post("{$apiUrl}/games/backfill-translations", ['games' => $chunk->values()->all()]);
 
-            return 0;
+            if ($response->failed()) {
+                $this->error("Pushing to production failed (HTTP {$response->status()}).");
+
+                return $updated;
+            }
+
+            $updated += (int) $response->json('updated');
         }
 
-        return (int) $response->json('updated');
+        return $updated;
     }
 
     /** @param  array<int, array{bgg_id: int, description_es: string}>  $remote */
@@ -120,7 +142,15 @@ class SyncTranslations extends Command
     {
         $updated = 0;
 
+        // Only the local games still without a description matter: one query for them instead
+        // of one UPDATE per production translation (almost all of which match nothing).
+        $gaps = Game::query()->whereNotNull('bgg_id')->whereNull('description_es')->pluck('bgg_id')->flip();
+
         foreach ($remote as $game) {
+            if (! $gaps->has($game['bgg_id'])) {
+                continue;
+            }
+
             if ($dryRun) {
                 $updated += Game::query()
                     ->where('bgg_id', $game['bgg_id'])

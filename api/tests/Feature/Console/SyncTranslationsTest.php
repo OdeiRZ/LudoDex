@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Game;
+use App\Models\User;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
@@ -78,4 +79,39 @@ it('fails cleanly when fetching production\'s own translations fails', function 
     Http::fake(['https://prod.example/api/games/translations' => Http::response('server error', 500)]);
 
     $this->artisan('translations:sync')->assertExitCode(1);
+});
+
+it('reads the shape the real endpoint returns (command and controller agree)', function () {
+    config(['app.owner_email' => 'owner@example.com']);
+    $owner = User::factory()->create(['email' => 'owner@example.com']);
+    Game::factory()->create(['bgg_id' => 444, 'description_es' => 'Texto de producción real.']);
+    $shape = $this->actingAs($owner, 'sanctum')->getJson('/api/games/translations')->assertOk()->json();
+    Game::query()->delete();
+    $local = Game::factory()->create(['bgg_id' => 444, 'description_es' => null]);
+
+    Http::fake(['https://prod.example/api/games/translations' => Http::response($shape)]);
+
+    $this->artisan('translations:sync')->assertExitCode(0);
+
+    expect($local->fresh()->description_es)->toBe('Texto de producción real.');
+});
+
+it('fails instead of pushing everything when production answers 200 without a data list', function () {
+    Game::factory()->create(['bgg_id' => 555, 'description_es' => 'Texto local.']);
+    Http::fake(['https://prod.example/api/games/translations' => Http::response('<html>waking up</html>')]);
+
+    $this->artisan('translations:sync')->assertExitCode(1);
+
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'backfill-translations'));
+});
+
+it('pushes the missing translations in chunks the endpoint accepts', function () {
+    foreach (range(1, 250) as $i) {
+        Game::factory()->create(['bgg_id' => 10_000 + $i, 'description_es' => "Texto {$i}."]);
+    }
+    fakeRemoteGames([]);
+
+    $this->artisan('translations:sync')->assertExitCode(0);
+
+    Http::assertSentCount(3); // the GET plus two POSTs (200 + 50)
 });
