@@ -56,9 +56,15 @@ proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
   días y los tokens caducados de quien inicia sesión (no hay planificador en Render).
 - **Decidido sin cambiar:** el registro sigue diciendo "email ya registrado" (se acepta la
   enumeración de cuentas; el límite de 6/min por IP y el email de recuperación sin
-  revelar nada cubren lo grave); el token del enlace público sigue guardado en claro
-  (cambiarlo exige rehacer los enlaces ya compartidos).
-- **Pendiente:** comprobar `CF-Connecting-IP` en producción; pasar las importaciones largas
+  revelar nada cubren lo grave).
+- **Token del enlace público guardado como hash (sha256):** quien lea la base de datos o una
+  copia de seguridad ya no reconstruye los enlaces vigentes. Una migración hashea los
+  existentes (siguen valiendo). El token solo se muestra al crear o regenerar el enlace; tras
+  recargar, la pantalla pide generar uno nuevo para verlo.
+- **`CF-Connecting-IP` comprobado en producción (2026-11-29):** Cloudflare rechaza con 403
+  cualquier petición con esa cabecera falsificada, así que los límites por IP no se pueden
+  esquivar así (probado en LudoDex y PequeDex).
+- **Pendiente:** pasar las importaciones largas
   a una cola real; `bgg_id` falso en el catálogo compartido (solo se ha limitado `image_url`).
 
 ### Revisión de noviembre: detalles de la colección, partidas y web

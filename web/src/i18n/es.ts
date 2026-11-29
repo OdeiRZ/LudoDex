@@ -210,6 +210,7 @@ export default {
     title: 'Compartir mi colección',
     hint: 'Crea un enlace de solo lectura para que cualquiera vea los juegos que tienes, sin cuenta. No incluye tu lista de deseos, tus partidas ni tu correo; sí tu nombre.',
     create: 'Crear enlace',
+    hiddenLink: 'Por seguridad el enlace solo se muestra al crearlo. Genera uno nuevo para verlo.',
     regenerate: 'Generar enlace nuevo',
     regenerateHint:
       'Generar un enlace nuevo invalida el anterior al instante. "Dejar de compartir" lo borra.',

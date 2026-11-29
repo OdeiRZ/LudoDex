@@ -15,6 +15,9 @@ class ShareLink extends Model
 {
     use HasFactory;
 
+    /** El token en claro, solo en memoria (al crear el enlace o en las pruebas): en la base de datos solo está su hash. */
+    public ?string $plainToken = null;
+
     protected $fillable = ['user_id', 'token', 'expires_at', 'views_count', 'last_viewed_at'];
 
     protected function casts(): array
@@ -40,6 +43,12 @@ class ShareLink extends Model
     public static function generateToken(): string
     {
         return rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+    }
+
+    /** Lo que se guarda y se busca: sha256 del token. Quien lea la base de datos no puede reconstruir los enlaces. */
+    public static function hashToken(string $token): string
+    {
+        return hash('sha256', $token);
     }
 
     public function isExpired(): bool

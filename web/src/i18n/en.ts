@@ -210,6 +210,7 @@ export default {
     title: 'Share my collection',
     hint: 'Create a read-only link so anyone can see the games you own, no account needed. It does not include your wishlist, your plays or your email; it does show your name.',
     create: 'Create link',
+    hiddenLink: 'For security the link is only shown when created. Generate a new one to see it.',
     regenerate: 'Generate a new link',
     regenerateHint:
       'Generating a new link invalidates the previous one right away. "Stop sharing" deletes it.',

@@ -25,6 +25,8 @@ class ShareLinkController extends Controller
     {
         $link = $request->user()->shareLink;
 
+        // El token no se puede volver a mostrar (solo se guarda su hash): para verlo otra vez hay
+        // que generar un enlace nuevo.
         return response()->json(['data' => $link === null ? null : $this->present($link)]);
     }
 
@@ -41,14 +43,16 @@ class ShareLinkController extends Controller
 
         $days = array_key_exists('expires_in_days', $validated) ? $validated['expires_in_days'] : self::DEFAULT_DAYS;
 
+        $plain = ShareLink::generateToken();
+
         $link = $request->user()->shareLink()->updateOrCreate([], [
-            'token' => ShareLink::generateToken(),
+            'token' => ShareLink::hashToken($plain),
             'expires_at' => $days === null ? null : now()->addDays($days),
             'views_count' => 0,
             'last_viewed_at' => null,
         ]);
 
-        return response()->json(['data' => $this->present($link)], 201);
+        return response()->json(['data' => $this->present($link, $plain)], 201);
     }
 
     public function destroy(Request $request): Response
@@ -61,10 +65,10 @@ class ShareLinkController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function present(ShareLink $link): array
+    private function present(ShareLink $link, ?string $plainToken = null): array
     {
         return [
-            'token' => $link->token,
+            'token' => $plainToken,
             'expires_at' => $link->expires_at?->toIso8601String(),
             'expired' => $link->isExpired(),
             'views_count' => $link->views_count,

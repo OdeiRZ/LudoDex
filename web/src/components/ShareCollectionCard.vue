@@ -19,7 +19,8 @@ const expiryDays = ref<number | null>(DEFAULT_EXPIRY_DAYS)
 const busy = ref(false)
 const confirmingStop = ref(false)
 
-const url = computed(() => (store.link ? publicUrl(store.link.token) : ''))
+// Con el token (recién creado) se ve el enlace; tras recargar, el servidor solo guarda su hash.
+const url = computed(() => (store.link?.token ? publicUrl(store.link.token) : ''))
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString(getLocale(), {
@@ -101,6 +102,7 @@ onMounted(() => {
         <div class="url-row">
           <input
             :value="url"
+            :placeholder="$t('share.hiddenLink')"
             readonly
             :aria-label="$t('share.linkLabel')"
             @focus="($event.target as HTMLInputElement).select()"
@@ -108,7 +110,7 @@ onMounted(() => {
           <button
             type="button"
             class="btn btn-primary copy"
-            :disabled="busy || store.link.expired"
+            :disabled="busy || store.link.expired || !url"
             @click="onCopy"
           >
             {{ $t('share.copy') }}

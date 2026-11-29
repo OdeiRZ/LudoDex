@@ -11,6 +11,15 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class ShareLinkFactory extends Factory
 {
+    public function configure(): static
+    {
+        // El modelo guarda el hash; las pruebas leen el token en claro de `plainToken`.
+        return $this->afterMaking(function (ShareLink $link) {
+            $link->plainToken = $link->token;
+            $link->token = ShareLink::hashToken($link->token);
+        });
+    }
+
     public function definition(): array
     {
         return [

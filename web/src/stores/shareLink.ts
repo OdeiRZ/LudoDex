@@ -2,7 +2,8 @@ import { defineStore } from 'pinia'
 import { apiClient } from '@/lib/api'
 
 export interface ShareLink {
-  token: string
+  /** Solo viene al crear o regenerar: el servidor guarda su hash y no puede mostrarlo después. */
+  token: string | null
   /** ISO 8601, o null si no caduca. */
   expires_at: string | null
   expired: boolean

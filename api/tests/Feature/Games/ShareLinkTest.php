@@ -50,7 +50,7 @@ it('rejects an expiry that is not one of the offered ones', function () {
 it('regenerates the link: new token, counters reset, and the old token stops working', function () {
     $user = actingAsUser();
     $old = ShareLink::factory()->for($user)->create(['views_count' => 5, 'last_viewed_at' => now()]);
-    $oldToken = $old->token;
+    $oldToken = $old->plainToken;
 
     $response = $this->postJson('/api/share-link')->assertCreated();
 
@@ -67,7 +67,7 @@ it('shows the current link, with its views', function () {
 
     $this->getJson('/api/share-link')
         ->assertOk()
-        ->assertJsonPath('data.token', $link->token)
+        ->assertJsonPath('data.token', null)
         ->assertJsonPath('data.views_count', 3)
         ->assertJsonPath('data.expired', false);
 });
@@ -86,7 +86,7 @@ it('stops sharing: deletes the link and the public URL answers 404', function ()
     $this->deleteJson('/api/share-link')->assertNoContent();
 
     expect(ShareLink::count())->toBe(0);
-    $this->getJson("/api/public/collections/{$link->token}")->assertNotFound();
+    $this->getJson("/api/public/collections/{$link->plainToken}")->assertNotFound();
 });
 
 it('never touches another user\'s link', function () {
@@ -99,4 +99,14 @@ it('never touches another user\'s link', function () {
     $this->postJson('/api/share-link')->assertCreated();
 
     expect($theirs->fresh()->token)->toBe($theirs->token);
+});
+
+it('stores only the hash of the token, never the token itself', function () {
+    $user = actingAsUser();
+
+    $token = $this->postJson('/api/share-link')->assertCreated()->json('data.token');
+
+    $stored = ShareLink::where('user_id', $user->id)->value('token');
+    expect($stored)->not->toBe($token)->and($stored)->toBe(hash('sha256', $token));
+    $this->getJson("/api/public/collections/{$token}")->assertOk();
 });

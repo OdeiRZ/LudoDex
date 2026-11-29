@@ -28,7 +28,7 @@ class PublicCollectionController extends Controller
     {
         abort_unless(ShareLink::isWellFormedToken($token), 404);
 
-        $link = ShareLink::query()->active()->where('token', $token)->with('user')->first();
+        $link = ShareLink::query()->active()->where('token', ShareLink::hashToken($token))->with('user')->first();
         abort_if($link === null, 404);
 
         $gameIds = $link->user->games()->where('status', 'owned')->pluck('game_id');
@@ -64,7 +64,7 @@ class PublicCollectionController extends Controller
     {
         abort_unless(ShareLink::isWellFormedToken($token), 404);
 
-        $link = ShareLink::query()->active()->where('token', $token)->with('user')->first();
+        $link = ShareLink::query()->active()->where('token', ShareLink::hashToken($token))->with('user')->first();
         abort_if($link === null, 404);
 
         return response()->json(['data' => [
