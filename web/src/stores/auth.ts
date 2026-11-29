@@ -102,6 +102,12 @@ export const useAuthStore = defineStore('auth', {
       }
     },
 
+    /** Borra la cuenta y todo lo suyo (pide la contraseña actual) y cierra la sesión local. */
+    async deleteAccount(currentPassword: string) {
+      await apiClient.delete('/user', { data: { current_password: currentPassword } })
+      this.clearSession()
+    },
+
     async updateProfile(payload: UpdateProfilePayload) {
       const { data } = await apiClient.put('/user', payload)
       this.user = data.user

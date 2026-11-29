@@ -2,11 +2,14 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Http\Requests\Concerns\NormalizesEmail;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class UpdateProfileRequest extends FormRequest
 {
+    use NormalizesEmail;
+
     public function authorize(): bool
     {
         return true;
@@ -27,7 +30,7 @@ class UpdateProfileRequest extends FormRequest
             // días) bastaba para poner el correo de otra persona y, con "olvidé
             // mi contraseña", quedarse con la cuenta. Sin cambio de email no se pide.
             'current_password' => [
-                Rule::requiredIf(fn () => $this->input('email') !== $this->user()->email),
+                Rule::requiredIf(fn () => $this->input('email') !== mb_strtolower($this->user()->email)),
                 'nullable',
                 'current_password:sanctum',
             ],

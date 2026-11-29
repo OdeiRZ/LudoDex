@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Game;
 use App\Models\User;
 use App\Notifications\VerifyEmailNotification;
 use Illuminate\Support\Facades\Auth;
@@ -452,4 +453,28 @@ it('revokes every other token when changing the password, but keeps the one maki
 
     Auth::forgetGuards();
     $this->withToken($keptToken)->getJson('/api/user')->assertOk();
+});
+
+it('logs in regardless of the case typed and refuses a register that only differs in case', function () {
+    $user = User::factory()->create(['email' => 'ana@example.com', 'password' => bcrypt('secreto-123')]);
+
+    $this->postJson('/api/login', ['email' => '  ANA@Example.com ', 'password' => 'secreto-123', 'device_name' => 'test'])
+        ->assertOk()->assertJsonPath('user.id', $user->id);
+    $this->postJson('/api/register', ['name' => 'Otra', 'email' => 'Ana@Example.com', 'password' => 'secreto-123', 'password_confirmation' => 'secreto-123', 'device_name' => 'test'])
+        ->assertUnprocessable()->assertJsonValidationErrors('email');
+});
+
+it('deletes the account with the right password, and its data with it', function () {
+    $user = User::factory()->create(['password' => bcrypt('secreto-123')]);
+    $user->games()->create(['game_id' => Game::factory()->create()->id, 'status' => 'owned']);
+    $token = $user->createToken('test')->plainTextToken;
+
+    $this->withToken($token)->deleteJson('/api/user', ['current_password' => 'mal'])->assertUnprocessable();
+    expect(User::find($user->id))->not->toBeNull();
+
+    $this->withToken($token)->deleteJson('/api/user', ['current_password' => 'secreto-123'])->assertNoContent();
+
+    expect(User::find($user->id))->toBeNull()
+        ->and(DB::table('user_games')->where('user_id', $user->id)->count())->toBe(0)
+        ->and(DB::table('personal_access_tokens')->where('tokenable_id', $user->id)->count())->toBe(0);
 });

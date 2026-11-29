@@ -3,6 +3,7 @@
 use App\Models\Game;
 use App\Models\Play;
 use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
@@ -269,4 +270,24 @@ it('returns an error without importing anything when no BGG application token is
 
     Http::assertNothingSent();
     expect(Play::count())->toBe(0);
+});
+
+it('answers 429 while the same user already has a plays import running', function () {
+    $user = actingAsUser();
+    $lock = Cache::lock('bgg-plays-user-'.$user->id, 60);
+    $lock->get();
+
+    postPlaysImport('alguien')->assertStatus(429);
+
+    $lock->release();
+});
+
+it('answers 503 when every import slot is taken, instead of occupying another server worker', function () {
+    actingAsUser();
+    $locks = collect([1, 2])->map(fn ($n) => Cache::lock("bgg-plays-slot-{$n}", 60));
+    $locks->each->get();
+
+    postPlaysImport('alguien')->assertStatus(503);
+
+    $locks->each->release();
 });

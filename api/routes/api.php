@@ -45,6 +45,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Todo lo que la app pide al abrirse, en una petición condicional (ETag).
     Route::get('/bootstrap', [BootstrapController::class, 'show']);
     Route::put('/user', [ProfileController::class, 'update']);
+    Route::delete('/user', [ProfileController::class, 'destroy'])->middleware('throttle:6,1,delete-account');
     Route::put('/user/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:6,1,password-change');
 
     Route::get('/friends', [FriendshipController::class, 'index']);

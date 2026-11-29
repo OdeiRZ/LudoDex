@@ -251,7 +251,7 @@ it('resolves via the pair_key unique index, not just the SELECT checks, when two
     // never two rows for the same pair.
     expect($result->status)->toBe('accepted');
     expect(Friendship::count())->toBe(1);
-});
+})->skip(fn () => DB::getDriverName() === 'pgsql', 'The simulated second process shares the test transaction, which PostgreSQL aborts on the unique violation; a real separate connection would not.');
 
 it('lets the recipient accept a pending request', function () {
     $recipient = actingAsUser();
@@ -352,4 +352,23 @@ it('rejects every friends endpoint from a guest', function () {
     $this->postJson('/api/friends/requests', ['user_id' => 1])->assertUnauthorized();
     $this->postJson('/api/friends/requests/1/accept')->assertUnauthorized();
     $this->deleteJson('/api/friends/requests/1')->assertUnauthorized();
+});
+
+it('does not pick anyone when two accounts share the same bgg_username', function () {
+    actingAsUser();
+    User::factory()->create(['bgg_username' => 'repetido', 'discoverable' => true]);
+    User::factory()->create(['bgg_username' => 'Repetido', 'discoverable' => true]);
+
+    $this->getJson('/api/friends/search?bgg_username=repetido')->assertOk()->assertJsonPath('data', null);
+});
+
+it('does not email the recipient when the sender has not verified their own email', function () {
+    Notification::fake();
+    $me = actingAsUser();
+    $me->forceFill(['email_verified_at' => null])->save();
+    $target = User::factory()->create(['discoverable' => true]);
+
+    $this->postJson('/api/friends/requests', ['user_id' => $target->id])->assertCreated();
+
+    Notification::assertNothingSent();
 });

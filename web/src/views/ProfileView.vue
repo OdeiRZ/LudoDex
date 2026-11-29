@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { isAxiosError } from 'axios'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -12,6 +13,7 @@ import SegmentedControl from '@/components/SegmentedControl.vue'
 import ShareCollectionCard from '@/components/ShareCollectionCard.vue'
 
 const auth = useAuthStore()
+const router = useRouter()
 const { t } = useI18n()
 const { isSlow: isProfileSlow, wrap: wrapProfile } = useSlowRequestHint()
 const { isSlow: isPasswordSlow, wrap: wrapPassword } = useSlowRequestHint()
@@ -93,6 +95,29 @@ async function onSubmitProfile() {
     }
   } finally {
     profileSubmitting.value = false
+  }
+}
+
+// Borrar la cuenta: primero se muestra el aviso y el campo de contraseña, y solo entonces el botón
+// definitivo (sin diálogos del navegador).
+const deleting = ref(false)
+const deletePassword = ref('')
+const deleteError = ref('')
+const deleteSubmitting = ref(false)
+
+async function onDeleteAccount() {
+  deleteError.value = ''
+  deleteSubmitting.value = true
+
+  try {
+    await auth.deleteAccount(deletePassword.value)
+    router.push({ name: 'login' })
+  } catch (err) {
+    const errors =
+      isAxiosError(err) && err.response?.status === 422 ? err.response.data.errors : null
+    deleteError.value = errors?.current_password?.[0] ?? t('profile.deleteAccountGenericError')
+  } finally {
+    deleteSubmitting.value = false
   }
 }
 
@@ -357,6 +382,31 @@ async function onSubmitPassword() {
           <LoadingSpinner :size="24" />
           {{ $t('common.coldStartHint') }}
         </p>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>{{ $t('profile.deleteAccount') }}</h2>
+      <p>{{ $t('profile.deleteAccountHint') }}</p>
+
+      <button v-if="!deleting" type="button" class="btn btn-danger" @click="deleting = true">
+        {{ $t('profile.deleteAccount') }}
+      </button>
+
+      <form v-else class="form" @submit.prevent="onDeleteAccount">
+        <div>
+          <label for="delete_password">{{ $t('profile.currentPassword') }}</label>
+          <PasswordInput
+            id="delete_password"
+            v-model="deletePassword"
+            required
+            autocomplete="current-password"
+          />
+        </div>
+        <p v-if="deleteError" role="alert" class="alert alert-error">{{ deleteError }}</p>
+        <button type="submit" class="btn btn-danger" :disabled="deleteSubmitting">
+          {{ deleteSubmitting ? $t('common.saving') : $t('profile.deleteAccountConfirm') }}
+        </button>
       </form>
     </section>
   </div>

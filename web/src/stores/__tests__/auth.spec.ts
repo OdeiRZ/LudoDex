@@ -141,6 +141,20 @@ describe('useAuthStore', () => {
     expect(localStorage.getItem('ludodex_pending_bgg_import')).toBeNull()
   })
 
+  it('deletes the account sending the password, and clears the local session', async () => {
+    vi.mocked(apiClient.delete).mockResolvedValue({ data: '' })
+    const auth = useAuthStore()
+    auth.setSession(user, 'tok')
+
+    await auth.deleteAccount('secreto-123')
+
+    expect(apiClient.delete).toHaveBeenCalledWith('/user', {
+      data: { current_password: 'secreto-123' },
+    })
+    expect(auth.token).toBeNull()
+    expect(auth.user).toBeNull()
+  })
+
   it('updates the profile from the API response', async () => {
     const store = useAuthStore()
     const updated = { ...user, name: 'Nuevo nombre' }

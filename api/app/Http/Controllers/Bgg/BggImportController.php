@@ -29,6 +29,10 @@ class BggImportController extends Controller
             ->latest()
             ->first();
 
+        // Sin planificador en Render, la limpieza va aquí: las importaciones de más de 30 días
+        // (abandonadas o fallidas) de esta persona no se acumulan para siempre.
+        $request->user()->bggImports()->where('created_at', '<', now()->subDays(30))->delete();
+
         if ($import === null) {
             $import = $request->user()->bggImports()->create([
                 'bgg_username' => $username,

@@ -32,14 +32,34 @@ proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
   categorías admiten 30 por juego; dos altas simultáneas del mismo `bgg_id` ya no dan
   500 (la segunda reutiliza la fila); cambiar el email es una sola escritura (una
   caída entre dos ya no deja el email nuevo como verificado).
-- **Pendiente (auditoría, sin aplicar; algunos piden decisión tuya):** importación de
-  partidas síncrona que puede ocupar los 4 trabajadores del servidor (pasarla a cola);
-  endpoint de borrado de cuenta; catálogo compartido envenenable con un `bgg_id` falso
-  e `image_url` arbitraria; enumeración de cuentas en el registro; emails sensibles a
-  mayúsculas; suplantación por `bgg_username` repetido; correo de solicitud de
-  amistad desde cuentas sin verificar; comprobar `CF-Connecting-IP` en producción;
-  limpieza de `bgg_imports` y tokens caducados (no hay planificador en Render);
-  token del enlace público en claro; pruebas contra PostgreSQL en el CI.
+- **CI corregido:** el trabajo `composer audit` que se añadió fallaba siempre ("No
+  installed packages found": no instala las dependencias); ahora usa `composer audit
+  --locked`. Se añade además un trabajo **Backend on PostgreSQL** (informativo, no bloquea
+  el despliegue) que pasa toda la suite contra un PostgreSQL real, como ya hacía PequeDex:
+  los rangos de columna son el tipo de fallo que SQLite no ve. En local la suite completa
+  pasa en PostgreSQL salvo un test que simula una segunda conexión dentro de la misma
+  transacción (se salta en PostgreSQL).
+- **Borrar la cuenta** (`DELETE /user`, pide la contraseña actual): borra tokens,
+  colección, partidas, enlaces, amistades y bloqueos (claves foráneas en cascada). Botón
+  en Perfil con aviso y confirmación de contraseña.
+- **Emails sin distinguir mayúsculas:** se normalizan a minúsculas al registrar, entrar,
+  recuperar y editar, y el login encuentra las cuentas antiguas. Una migración pasa los
+  existentes a minúsculas y crea un índice único sobre `lower(email)` (si hubiera dos
+  cuentas que solo difieren en mayúsculas, no toca nada) más un índice sobre
+  `lower(bgg_username)`. El login calcula un hash aunque el email no exista.
+- **Importación de partidas con concurrencia acotada:** cada una ocupaba un trabajador del
+  servidor (4 en total) hasta 5 minutos. Ahora una por persona (429) y como mucho 2 a la vez
+  en todo el sistema (503 con aviso), para que la API siga respondiendo.
+- **Amigos:** con dos cuentas con el mismo `bgg_username` no se elige ninguna al azar; el
+  correo de solicitud solo se envía si quien la manda tiene el email verificado.
+- `image_url` de un juego debe ser `https`; se borran las importaciones BGG de más de 30
+  días y los tokens caducados de quien inicia sesión (no hay planificador en Render).
+- **Decidido sin cambiar:** el registro sigue diciendo "email ya registrado" (se acepta la
+  enumeración de cuentas; el límite de 6/min por IP y el email de recuperación sin
+  revelar nada cubren lo grave); el token del enlace público sigue guardado en claro
+  (cambiarlo exige rehacer los enlaces ya compartidos).
+- **Pendiente:** comprobar `CF-Connecting-IP` en producción; pasar las importaciones largas
+  a una cola real; `bgg_id` falso en el catálogo compartido (solo se ha limitado `image_url`).
 
 ### Revisión de noviembre: detalles de la colección, partidas y web
 

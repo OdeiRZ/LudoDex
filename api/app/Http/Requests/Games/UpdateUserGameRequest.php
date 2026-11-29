@@ -21,7 +21,7 @@ class UpdateUserGameRequest extends FormRequest
     {
         return [
             'name' => ['sometimes', 'string', 'max:255'],
-            'image_url' => ['sometimes', 'nullable', 'url', 'max:255'],
+            'image_url' => ['sometimes', 'nullable', 'url', 'starts_with:https://', 'max:255'],
             // Same games.bgg_id unique constraint the store side has to
             // respect (see UserGameController::store's own comment) -
             // changing this game's bgg_id to one that already belongs to a

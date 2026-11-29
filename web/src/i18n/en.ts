@@ -364,6 +364,11 @@ export default {
     save: 'Save changes',
     genericError: "Couldn't save the changes.",
     changePassword: 'Change password',
+    deleteAccount: 'Delete my account',
+    deleteAccountHint:
+      'Your collection, plays, friendships and public link are deleted. This cannot be undone.',
+    deleteAccountConfirm: 'Delete permanently',
+    deleteAccountGenericError: "Couldn't delete the account.",
     currentPassword: 'Current password',
     currentPasswordForEmail: 'Current password (needed to change the email)',
     newPassword: 'New password',

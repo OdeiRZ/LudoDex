@@ -3,17 +3,37 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\DeleteAccountRequest;
 use App\Http\Requests\Auth\UpdatePasswordRequest;
 use App\Http\Requests\Auth\UpdateProfileRequest;
 use App\Models\User;
 use App\Services\Bgg\BggClient;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 
 class ProfileController extends Controller
 {
     public function __construct(private readonly BggClient $bggClient) {}
+
+    /**
+     * Borra la cuenta y todo lo suyo: colección, partidas, enlaces, amistades y bloqueos caen por
+     * las claves foráneas en cascada; los tokens se revocan antes.
+     */
+    public function destroy(DeleteAccountRequest $request): Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        DB::transaction(function () use ($user) {
+            $user->tokens()->delete();
+            $user->delete();
+        });
+
+        return response()->noContent();
+    }
 
     public function update(UpdateProfileRequest $request): JsonResponse
     {
@@ -22,7 +42,7 @@ class ProfileController extends Controller
 
         $bggUsername = $request->validated('bgg_username');
         $newEmail = $request->validated('email');
-        $emailChanged = $newEmail !== $user->email;
+        $emailChanged = $newEmail !== mb_strtolower($user->email);
 
         $attributes = [
             'name' => $request->validated('name'),

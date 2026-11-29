@@ -19,7 +19,7 @@ class StoreUserGameRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
-            'image_url' => ['nullable', 'url', 'max:255'],
+            'image_url' => ['nullable', 'url', 'starts_with:https://', 'max:255'],
             'bgg_id' => ['nullable', 'integer', 'min:1', 'max:2147483647'],
             'year_published' => ['nullable', 'integer', 'min:1', 'max:'.(date('Y') + 1)],
             'min_age' => ['nullable', 'string', 'max:20'],

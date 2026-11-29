@@ -363,6 +363,11 @@ export default {
     save: 'Guardar cambios',
     genericError: 'No se han podido guardar los cambios.',
     changePassword: 'Cambiar contraseña',
+    deleteAccount: 'Borrar mi cuenta',
+    deleteAccountHint:
+      'Se borran tu colección, tus partidas, tus amistades y tu enlace público. No se puede deshacer.',
+    deleteAccountConfirm: 'Borrar definitivamente',
+    deleteAccountGenericError: 'No se ha podido borrar la cuenta.',
     currentPassword: 'Contraseña actual',
     currentPasswordForEmail: 'Contraseña actual (necesaria para cambiar el email)',
     newPassword: 'Nueva contraseña',

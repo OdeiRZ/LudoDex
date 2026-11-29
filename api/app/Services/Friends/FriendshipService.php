@@ -46,7 +46,11 @@ class FriendshipService
             $query->whereRaw('LOWER(bgg_username) = ?', [Str::lower($bggUsername)]);
         }
 
-        $result = $query->first();
+        // Dos cuentas pueden poner el mismo bgg_username (BGG no se consulta para comprobar que es
+        // suyo): con más de una coincidencia no se elige ninguna al azar, para que nadie reciba la
+        // solicitud destinada a otra persona.
+        $matches = $query->limit(2)->get();
+        $result = $matches->count() === 1 ? $matches->first() : null;
 
         if ($result !== null && $this->blockService->isBlocked($me, $result)) {
             return null;
@@ -148,8 +152,12 @@ class FriendshipService
         // way testing locally - a mail transport failure otherwise turned
         // an already-successful request into a 500, with no way for the
         // user to tell their request had actually gone through).
+        // Solo si quien la envía tiene el email verificado: con registro abierto, cuentas recién
+        // creadas podían usar el remitente de LudoDex para mandar correos con el nombre que quisieran.
         try {
-            $target->notify(new FriendRequestReceivedNotification($me));
+            if ($me->hasVerifiedEmail()) {
+                $target->notify(new FriendRequestReceivedNotification($me));
+            }
         } catch (\Throwable $e) {
             Log::warning('Friend request notification email failed to send', [
                 'recipient_id' => $target->id,
