@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { isAxiosError } from 'axios'
 import { useGamesStore } from '@/stores/games'
 import { FALLBACK_ICON_URL } from '@/lib/assets'
 import { getLocale } from '@/i18n'
@@ -70,6 +71,8 @@ const isUntranslated = computed(
 
 const translating = ref(false)
 const translateFailed = ref(false)
+// El texto del servidor cuando rechaza la traducción por el límite diario (429).
+const translateLimitMessage = ref<string | null>(null)
 
 // Also emits the result (rather than mutating props.game.description_es
 // directly - Vue/ESLint flags mutating a prop, even a nested field of
@@ -84,12 +87,17 @@ const translateFailed = ref(false)
 async function onTranslateClick() {
   translating.value = true
   translateFailed.value = false
+  translateLimitMessage.value = null
 
   try {
     descriptionEs.value = await games.translateDescription(props.game.id)
     emit('translated', descriptionEs.value)
-  } catch {
+  } catch (error) {
     translateFailed.value = true
+    if (isAxiosError(error) && error.response?.status === 429) {
+      const message = (error.response.data as { message?: unknown } | undefined)?.message
+      translateLimitMessage.value = typeof message === 'string' && message !== '' ? message : null
+    }
   } finally {
     translating.value = false
   }
@@ -234,7 +242,7 @@ onUnmounted(() => {
         {{ translating ? $t('picker.translating') : $t('picker.translateButton') }}
       </button>
       <p v-if="translateFailed" role="alert" class="alert alert-error modal-translate-error">
-        {{ $t('picker.translateError') }}
+        {{ translateLimitMessage ?? $t('picker.translateError') }}
       </p>
     </div>
   </div>

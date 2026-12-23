@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { AxiosError } from 'axios'
 import { createPinia, setActivePinia } from 'pinia'
 import GameDetailModal from '@/components/GameDetailModal.vue'
 import { useGamesStore } from '@/stores/games'
@@ -31,7 +32,9 @@ describe('GameDetailModal', () => {
   })
 
   it('shows the English text with an "EN" badge and a translate button when untranslated', () => {
-    const wrapper = mountModal(makeGame({ description: 'A game about trade.', description_es: null }))
+    const wrapper = mountModal(
+      makeGame({ description: 'A game about trade.', description_es: null }),
+    )
 
     expect(wrapper.find('.modal-description').text()).toContain('A game about trade.')
     expect(wrapper.find('.badge-en').exists()).toBe(true)
@@ -41,7 +44,9 @@ describe('GameDetailModal', () => {
   it('hides the "EN" badge and translate button when the app itself is set to English', () => {
     setLocale('en')
 
-    const wrapper = mountModal(makeGame({ description: 'A game about trade.', description_es: null }))
+    const wrapper = mountModal(
+      makeGame({ description: 'A game about trade.', description_es: null }),
+    )
 
     expect(wrapper.find('.modal-description').text()).toContain('A game about trade.')
     expect(wrapper.find('.badge-en').exists()).toBe(false)
@@ -75,7 +80,9 @@ describe('GameDetailModal', () => {
     // way it would be for real - PickerView always passes an entry
     // straight out of games.collection, never a disconnected copy.
     const games = useGamesStore()
-    games.collection = [makeEntry({ id: 'g1', description: 'A game about trade.', description_es: null })]
+    games.collection = [
+      makeEntry({ id: 'g1', description: 'A game about trade.', description_es: null }),
+    ]
     const entry = games.collection[0]
     const wrapper = mountModal(entry.game)
     vi.spyOn(games, 'translateDescription').mockImplementation(async () => {
@@ -91,7 +98,7 @@ describe('GameDetailModal', () => {
     expect(wrapper.find('.modal-translate').exists()).toBe(false)
   })
 
-  it('emits translated with the result, for callers whose own list isn\'t covered by the games.collection side effect', async () => {
+  it("emits translated with the result, for callers whose own list isn't covered by the games.collection side effect", async () => {
     // A plain object, deliberately NOT part of games.collection - this is
     // what Partidas' own play.game looks like, since it's never added to
     // that store. Before this was fixed, the translation only ever
@@ -100,7 +107,11 @@ describe('GameDetailModal', () => {
     // array) kept showing English despite the DB already having saved
     // the Spanish text - PlaysView listens for this event to update its
     // own entry instead (see its own test for that part).
-    const standaloneGame = makeGame({ id: 'g1', description: 'A game about trade.', description_es: null })
+    const standaloneGame = makeGame({
+      id: 'g1',
+      description: 'A game about trade.',
+      description_es: null,
+    })
     const wrapper = mountModal(standaloneGame)
     const games = useGamesStore()
     vi.spyOn(games, 'translateDescription').mockResolvedValue('Un juego de comercio.')
@@ -113,7 +124,9 @@ describe('GameDetailModal', () => {
   })
 
   it('shows an error message instead of crashing when the translate request fails', async () => {
-    const wrapper = mountModal(makeGame({ description: 'A game about trade.', description_es: null }))
+    const wrapper = mountModal(
+      makeGame({ description: 'A game about trade.', description_es: null }),
+    )
     const games = useGamesStore()
     vi.spyOn(games, 'translateDescription').mockRejectedValue(new Error('network error'))
 
@@ -122,6 +135,25 @@ describe('GameDetailModal', () => {
 
     expect(wrapper.find('.modal-translate-error').exists()).toBe(true)
     expect(wrapper.find('.modal-translate').exists()).toBe(true)
+  })
+
+  it("shows the server's daily-limit message when the translation is refused with a 429", async () => {
+    const wrapper = mountModal(
+      makeGame({ description: 'A game about trade.', description_es: null }),
+    )
+    const games = useGamesStore()
+    const limit = new AxiosError('Too Many Requests', '429', undefined, undefined, {
+      status: 429,
+      data: { message: 'Has llegado al límite de traducciones de sinopsis de hoy.' },
+    } as never)
+    vi.spyOn(games, 'translateDescription').mockRejectedValue(limit)
+
+    await wrapper.find('.modal-translate').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.modal-translate-error').text()).toBe(
+      'Has llegado al límite de traducciones de sinopsis de hoy.',
+    )
   })
 
   it('emits close when the close button is clicked', async () => {
@@ -221,7 +253,9 @@ describe('GameDetailModal', () => {
       translateButton.focus()
       expect(document.activeElement).toBe(translateButton)
 
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }),
+      )
 
       expect(document.activeElement).toBe(closeButton)
 
@@ -241,7 +275,12 @@ describe('GameDetailModal', () => {
       expect(document.activeElement).toBe(closeButton)
 
       window.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }),
+        new KeyboardEvent('keydown', {
+          key: 'Tab',
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
       )
 
       expect(document.activeElement).toBe(translateButton)
@@ -261,7 +300,10 @@ describe('GameDetailModal', () => {
       const games = useGamesStore()
       const fetch = vi
         .spyOn(games, 'fetchDescription')
-        .mockResolvedValue({ description: 'A game about trade.', description_es: 'Un juego de comercio.' })
+        .mockResolvedValue({
+          description: 'A game about trade.',
+          description_es: 'Un juego de comercio.',
+        })
 
       const wrapper = mountModal(listGame())
 
@@ -290,7 +332,10 @@ describe('GameDetailModal', () => {
 
     it('shows the empty state when the fetched game has no description at all', async () => {
       const games = useGamesStore()
-      vi.spyOn(games, 'fetchDescription').mockResolvedValue({ description: null, description_es: null })
+      vi.spyOn(games, 'fetchDescription').mockResolvedValue({
+        description: null,
+        description_es: null,
+      })
 
       const wrapper = mountModal(listGame())
       await flushPromises()
