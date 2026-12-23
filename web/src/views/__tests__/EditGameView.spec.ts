@@ -154,7 +154,9 @@ describe('EditGameView errors', () => {
       isAxiosError: true,
       response: {
         status: 422,
-        data: { errors: { name: ['El nombre es obligatorio.'], weight: ['El peso debe ser un número.'] } },
+        data: {
+          errors: { name: ['El nombre es obligatorio.'], weight: ['El peso debe ser un número.'] },
+        },
       },
     })
 

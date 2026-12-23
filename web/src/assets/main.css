@@ -348,6 +348,7 @@ amigo), instead of each redefining its own version. */
 }
 
 .alert-info {
-  background: color-mix(in srgb, var(--color-primary) 15%, transparent);
+  /* 10 %, no 15 %: con 15 % el texto del tema claro se quedaba en 4,4:1 (axe). */
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
   color: var(--color-primary-hover);
 }

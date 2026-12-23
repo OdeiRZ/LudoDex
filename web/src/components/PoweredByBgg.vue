@@ -13,7 +13,12 @@ const logo = computed(() => (theme.value === 'dark' ? logoDark : logoLight))
 </script>
 
 <template>
-  <a href="https://boardgamegeek.com/" target="_blank" rel="noopener noreferrer" class="powered-by-bgg">
+  <a
+    href="https://boardgamegeek.com/"
+    target="_blank"
+    rel="noopener noreferrer"
+    class="powered-by-bgg"
+  >
     <img :src="logo" alt="Powered by BGG" />
   </a>
 </template>

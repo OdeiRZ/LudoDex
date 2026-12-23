@@ -169,7 +169,8 @@ describe('TagInput', () => {
   })
 
   describe('normalize prop', () => {
-    const normalize = (value: string) => (value.toLowerCase() === 'juego de cartas' ? 'Card Game' : value)
+    const normalize = (value: string) =>
+      value.toLowerCase() === 'juego de cartas' ? 'Card Game' : value
 
     it('converts a hand-typed value to its normalized form before storing it', async () => {
       const wrapper = mountTagInput([], [], undefined, normalize)

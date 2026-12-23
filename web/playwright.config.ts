@@ -38,6 +38,9 @@ const apiEnv = {
   QUEUE_CONNECTION: 'sync',
   MAIL_MAILER: 'log',
   SENTRY_LARAVEL_DSN: '',
+  // Los e2e no llaman nunca a BGG ni a DeepL de verdad (el .env local puede tener las claves).
+  BGG_APPLICATION_TOKEN: '',
+  DEEPL_API_KEY: '',
 }
 
 export default defineConfig({

@@ -99,7 +99,9 @@ watch(() => props.options, updateIndicator)
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--color-text-muted);
+  /* --color-text, no --color-text-muted: el gris claro sobre el fondo del control
+     se quedaba en 4,3:1 en el tema claro (axe). */
+  color: var(--color-text);
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;

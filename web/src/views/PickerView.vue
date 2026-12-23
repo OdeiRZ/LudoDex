@@ -729,7 +729,7 @@ const {
           <button
             type="button"
             class="btn sort-toggle"
-            :aria-label="sortToggleActionLabel"
+            :aria-label="`${sortToggleLabel} · ${sortToggleActionLabel}`"
             :title="sortToggleActionLabel"
             @click="toggleSort"
           >
@@ -947,7 +947,7 @@ const {
     >
       <div
         class="az-scrubber-handle"
-        :aria-label="$t('dashboard.scrubberMoveLabel')"
+        aria-hidden="true"
         :title="$t('dashboard.scrubberMoveLabel')"
         @pointerdown="startHandleDrag"
         @pointermove="moveHandleDrag"

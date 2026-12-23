@@ -38,7 +38,10 @@ describe('ForgotPasswordView', () => {
     const { wrapper, store } = mountForgot()
     vi.spyOn(store, 'forgotPassword').mockRejectedValue({
       isAxiosError: true,
-      response: { status: 422, data: { errors: { email: ['No encontramos ningún usuario con ese email.'] } } },
+      response: {
+        status: 422,
+        data: { errors: { email: ['No encontramos ningún usuario con ese email.'] } },
+      },
     })
 
     await wrapper.find('#email').setValue('nadie@example.com')

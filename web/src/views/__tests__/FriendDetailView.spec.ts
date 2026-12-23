@@ -295,8 +295,12 @@ describe('FriendDetailView', () => {
 
   it('hides the A-Z scrubber when the current section has no games, even if other sections do', async () => {
     const { wrapper, store } = await mountDetail()
-    store.mineOnly = Array.from({ length: 4 }, (_, i) => makeGame({ id: `m${i}`, name: `Mine ${i}` }))
-    store.theirsOnly = Array.from({ length: 4 }, (_, i) => makeGame({ id: `t${i}`, name: `Theirs ${i}` }))
+    store.mineOnly = Array.from({ length: 4 }, (_, i) =>
+      makeGame({ id: `m${i}`, name: `Mine ${i}` }),
+    )
+    store.theirsOnly = Array.from({ length: 4 }, (_, i) =>
+      makeGame({ id: `t${i}`, name: `Theirs ${i}` }),
+    )
     await flushPromises()
 
     expect(wrapper.find('.az-scrubber').exists()).toBe(false)
@@ -304,7 +308,9 @@ describe('FriendDetailView', () => {
 
   it('hides the A-Z scrubber when the current section is collapsed, even past the threshold', async () => {
     const { wrapper, store } = await mountDetail()
-    store.shared = Array.from({ length: 13 }, (_, i) => makeGame({ id: `s${i}`, name: `Apple ${i}` }))
+    store.shared = Array.from({ length: 13 }, (_, i) =>
+      makeGame({ id: `s${i}`, name: `Apple ${i}` }),
+    )
     await flushPromises()
     expect(wrapper.find('.az-scrubber').exists()).toBe(true)
 
@@ -319,7 +325,9 @@ describe('FriendDetailView', () => {
     // default (no scroll happened), so mineOnly's own "Z" (Zeppelin)
     // must never show as reachable even though mineOnly is expanded too.
     const { wrapper, store } = await mountDetail()
-    store.shared = Array.from({ length: 13 }, (_, i) => makeGame({ id: `s${i}`, name: `Apple ${i}` }))
+    store.shared = Array.from({ length: 13 }, (_, i) =>
+      makeGame({ id: `s${i}`, name: `Apple ${i}` }),
+    )
     store.mineOnly = [makeGame({ id: 'm1', name: 'Zeppelin' })]
     await flushPromises()
 
@@ -339,19 +347,21 @@ describe('FriendDetailView', () => {
     const scrollIntoView = vi.fn()
     Element.prototype.scrollIntoView = scrollIntoView
     HTMLElement.prototype.setPointerCapture = vi.fn()
-    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      const base = { bottom: 0, left: 0, right: 0, width: 0, x: 0, y: 0, toJSON: () => ({}) }
-      if (this.classList.contains('az-scrubber-buckets')) {
-        return { ...base, top: 0, height: 270 } as DOMRect
-      }
-      return { ...base, top: 0, height: 0 } as DOMRect
-    })
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const base = { bottom: 0, left: 0, right: 0, width: 0, x: 0, y: 0, toJSON: () => ({}) }
+        if (this.classList.contains('az-scrubber-buckets')) {
+          return { ...base, top: 0, height: 270 } as DOMRect
+        }
+        return { ...base, top: 0, height: 0 } as DOMRect
+      })
 
     const { wrapper, store } = await mountDetail()
     store.shared = Array.from({ length: 13 }, (_, i) =>
-      i === 0 ? makeGame({ id: 's-a', name: 'Apple' }) : makeGame({ id: `s${i}`, name: `Shared ${i}` }),
+      i === 0
+        ? makeGame({ id: 's-a', name: 'Apple' })
+        : makeGame({ id: `s${i}`, name: `Shared ${i}` }),
     )
     store.mineOnly = [makeGame({ id: 'm-a', name: 'Avocado (mineOnly)' })]
     await flushPromises()
@@ -382,7 +392,9 @@ describe('FriendDetailView', () => {
 
     expect(scrollIntoView).toHaveBeenCalledTimes(1)
     const scrolledTo = scrollIntoView.mock.instances[0] as unknown as HTMLElement
-    expect(scrolledTo.closest('.collection-section')?.getAttribute('data-section-key')).toBe('shared')
+    expect(scrolledTo.closest('.collection-section')?.getAttribute('data-section-key')).toBe(
+      'shared',
+    )
     expect(scrolledTo.querySelector('h3')?.textContent).toBe('Apple')
 
     rectSpy.mockRestore()
@@ -400,19 +412,27 @@ describe('FriendDetailView', () => {
     vi.useFakeTimers()
     try {
       const { wrapper, store } = await mountDetail()
-      store.shared = Array.from({ length: 13 }, (_, i) => makeGame({ id: `s${i}`, name: `Apple ${i}` }))
+      store.shared = Array.from({ length: 13 }, (_, i) =>
+        makeGame({ id: `s${i}`, name: `Apple ${i}` }),
+      )
       store.mineOnly = Array.from({ length: 13 }, (_, i) =>
-        i === 0 ? makeGame({ id: 'm-z', name: 'Zeppelin' }) : makeGame({ id: `m${i}`, name: `Mine ${i}` }),
+        i === 0
+          ? makeGame({ id: 'm-z', name: 'Zeppelin' })
+          : makeGame({ id: `m${i}`, name: `Mine ${i}` }),
       )
       await flushPromises()
 
       const headers = wrapper.findAll('.collection-section-header')
-      vi.spyOn(headers[0]!.element, 'getBoundingClientRect').mockReturnValue({ top: -500 } as DOMRect)
+      vi.spyOn(headers[0]!.element, 'getBoundingClientRect').mockReturnValue({
+        top: -500,
+      } as DOMRect)
       vi.spyOn(headers[1]!.element, 'getBoundingClientRect').mockReturnValue({ top: 10 } as DOMRect)
       // theirsOnly's own header (unmocked jsdom rects default to all
       // zeroes, which would otherwise satisfy "already scrolled past"
       // too and win as the last one checked) - far below, not reached.
-      vi.spyOn(headers[2]!.element, 'getBoundingClientRect').mockReturnValue({ top: 900 } as DOMRect)
+      vi.spyOn(headers[2]!.element, 'getBoundingClientRect').mockReturnValue({
+        top: 900,
+      } as DOMRect)
 
       window.dispatchEvent(new Event('scroll'))
       // Still 'shared' - the debounce hasn't fired yet.

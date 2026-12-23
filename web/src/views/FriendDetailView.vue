@@ -601,7 +601,7 @@ function loadMore() {
     >
       <div
         class="az-scrubber-handle"
-        :aria-label="$t('dashboard.scrubberMoveLabel')"
+        aria-hidden="true"
         :title="$t('dashboard.scrubberMoveLabel')"
         @pointerdown="startHandleDrag"
         @pointermove="moveHandleDrag"

@@ -80,7 +80,10 @@ describe('PickerView', () => {
   })
 
   it('shows the campaign badge, and matches the campaign-only filter, from an owned expansion even when the base game has no campaign mode of its own', async () => {
-    const spiritIsland = makeEntry({ id: 'si', name: 'Spirit Island', has_campaign: false }, 'owned')
+    const spiritIsland = makeEntry(
+      { id: 'si', name: 'Spirit Island', has_campaign: false },
+      'owned',
+    )
     const natureIncarnate = makeEntry(
       { name: 'Spirit Island: Nature Incarnate', base_game_id: 'si', has_campaign: true },
       'owned',
@@ -173,9 +176,9 @@ describe('PickerView', () => {
       const detailButtons = wrapper.findAll('.details-icon-button')
 
       expect(detailButtons).toHaveLength(3)
-      expect(
-        detailButtons.every((btn) => btn.attributes('aria-label') === 'Ver detalles'),
-      ).toBe(true)
+      expect(detailButtons.every((btn) => btn.attributes('aria-label') === 'Ver detalles')).toBe(
+        true,
+      )
 
       expect(wrapper.findComponent({ name: 'GameDetailModal' }).exists()).toBe(false)
 
@@ -302,14 +305,22 @@ describe('PickerView', () => {
     }
 
     it('sorts alphabetically by default', async () => {
-      const wrapper = mountPicker([makeEntry({ name: 'Root' }), makeEntry({ name: 'Ark Nova' }), makeEntry({ name: 'Catan' })])
+      const wrapper = mountPicker([
+        makeEntry({ name: 'Root' }),
+        makeEntry({ name: 'Ark Nova' }),
+        makeEntry({ name: 'Catan' }),
+      ])
       await wrapper.find('#players').setValue('')
 
       expect(gameNames(wrapper)).toEqual(['Ark Nova', 'Catan', 'Root'])
     })
 
     it('reverses the order when the sort button is clicked, and back again on a second click', async () => {
-      const wrapper = mountPicker([makeEntry({ name: 'Root' }), makeEntry({ name: 'Ark Nova' }), makeEntry({ name: 'Catan' })])
+      const wrapper = mountPicker([
+        makeEntry({ name: 'Root' }),
+        makeEntry({ name: 'Ark Nova' }),
+        makeEntry({ name: 'Catan' }),
+      ])
       await wrapper.find('#players').setValue('')
 
       const sortButton = wrapper.find('.sort-toggle')
@@ -420,7 +431,9 @@ describe('PickerView', () => {
     })
 
     it('falls back to the original name for a category not in the translation table', () => {
-      const wrapper = mountPicker([makeEntry({ name: 'Homebrew', categories: ['Not A Real BGG Category'] })])
+      const wrapper = mountPicker([
+        makeEntry({ name: 'Homebrew', categories: ['Not A Real BGG Category'] }),
+      ])
 
       const options = wrapper.findAll('#category option').map((option) => option.text())
       expect(options).toEqual(['Cualquiera', 'Not A Real BGG Category'])
@@ -430,7 +443,10 @@ describe('PickerView', () => {
   describe('expansion badge', () => {
     it('shows an expansion count badge on a base game, counting owned and wishlisted expansions alike', () => {
       const root = makeEntry({ name: 'Root' }, 'owned')
-      const expansion = makeEntry({ name: 'Root: Riverfolk', base_game_id: root.game.id }, 'wishlist')
+      const expansion = makeEntry(
+        { name: 'Root: Riverfolk', base_game_id: root.game.id },
+        'wishlist',
+      )
 
       const wrapper = mountPicker([root, expansion])
 
@@ -560,10 +576,7 @@ describe('PickerView', () => {
       // propia colección - el backend real siempre devuelve el mismo id
       // de catálogo en ambos lados, así que el fixture debe reflejarlo.
       const catan = makeEntry({ name: 'Catan' }, 'owned')
-      const wrapper = mountPicker(
-        [makeEntry({ name: 'Root' }, 'owned'), catan],
-        [friendEntry],
-      )
+      const wrapper = mountPicker([makeEntry({ name: 'Root' }, 'owned'), catan], [friendEntry])
       const friends = useFriendsStore()
       vi.spyOn(friends, 'fetchCollectionComparison').mockResolvedValue({
         friend: friendEntry.user,
@@ -694,9 +707,7 @@ describe('PickerView', () => {
       await friendCheckbox(wrapper, 0).setValue(true)
       await flushPromises()
 
-      expect(wrapper.text()).toContain(
-        'No se ha podido cargar esta colección. Inténtalo de nuevo.',
-      )
+      expect(wrapper.text()).toContain('No se ha podido cargar esta colección. Inténtalo de nuevo.')
       // Hallazgo de auditoria: antes se mostraba con la clase neutra
       // .empty-state (sin role), indistinguible de un "no hay
       // resultados" normal y sin anunciarse a lectores de pantalla.
@@ -713,7 +724,12 @@ describe('PickerView', () => {
       const friends = useFriendsStore()
       vi.spyOn(friends, 'fetchCollectionComparison').mockImplementation(async (id) => {
         if (id === friendEntry2.user.id) throw new Error('network')
-        return { friend: friendEntry.user, shared: [], mineOnly: [], theirsOnly: [makeGame({ name: 'Wingspan' })] }
+        return {
+          friend: friendEntry.user,
+          shared: [],
+          mineOnly: [],
+          theirsOnly: [makeGame({ name: 'Wingspan' })],
+        }
       })
 
       await friendCheckbox(wrapper, 0).setValue(true)

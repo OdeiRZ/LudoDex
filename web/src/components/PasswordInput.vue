@@ -20,15 +20,33 @@ const visible = ref(false)
       :title="visible ? $t('common.hidePassword') : $t('common.showPassword')"
       @click="visible = !visible"
     >
-      <svg v-if="visible" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <svg
+        v-if="visible"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        aria-hidden="true"
+      >
         <path
           stroke-linecap="round"
           stroke-linejoin="round"
           d="M3 3l18 18M10.58 10.58a2 2 0 0 0 2.83 2.83M9.36 5.52A9.77 9.77 0 0 1 12 5c5 0 9 4 10 7a12.5 12.5 0 0 1-2.16 3.19M6.6 6.6C4.4 8 2.9 10 2 12c1 3 5 7 10 7a9.7 9.7 0 0 0 3.4-.6"
         />
       </svg>
-      <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z" />
+      <svg
+        v-else
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        aria-hidden="true"
+      >
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"
+        />
         <circle cx="12" cy="12" r="3" />
       </svg>
     </button>

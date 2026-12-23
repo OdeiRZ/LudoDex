@@ -57,7 +57,9 @@ describe('ResetPasswordView', () => {
   })
 
   it('shows the success message and a link to log in', async () => {
-    const { wrapper, store } = await mountReset('/reset-password?token=abc123&email=odei%40example.com')
+    const { wrapper, store } = await mountReset(
+      '/reset-password?token=abc123&email=odei%40example.com',
+    )
     vi.spyOn(store, 'resetPassword').mockResolvedValue('Tu contraseña se ha restablecido.')
 
     await submitNewPassword(wrapper)
@@ -67,7 +69,9 @@ describe('ResetPasswordView', () => {
   })
 
   it('shows field errors from a 422 response, e.g. an invalid or expired token', async () => {
-    const { wrapper, store } = await mountReset('/reset-password?token=expired&email=odei%40example.com')
+    const { wrapper, store } = await mountReset(
+      '/reset-password?token=expired&email=odei%40example.com',
+    )
     vi.spyOn(store, 'resetPassword').mockRejectedValue({
       isAxiosError: true,
       response: {
@@ -83,7 +87,9 @@ describe('ResetPasswordView', () => {
   })
 
   it('shows a generic error for a non-validation failure', async () => {
-    const { wrapper, store } = await mountReset('/reset-password?token=abc123&email=odei%40example.com')
+    const { wrapper, store } = await mountReset(
+      '/reset-password?token=abc123&email=odei%40example.com',
+    )
     vi.spyOn(store, 'resetPassword').mockRejectedValue(new Error('network error'))
 
     await submitNewPassword(wrapper)

@@ -299,7 +299,10 @@ describe('GameForm base game selector', () => {
 
   it('excludes the game currently being edited from its own base game options', () => {
     const { wrapper } = mountGameForm(reactiveForm(), {
-      entries: [makeEntry({ id: 'catan', name: 'Catan' }), makeEntry({ id: 'seafarers', name: 'Seafarers' })],
+      entries: [
+        makeEntry({ id: 'catan', name: 'Catan' }),
+        makeEntry({ id: 'seafarers', name: 'Seafarers' }),
+      ],
       currentGameId: 'seafarers',
     })
 
@@ -307,11 +310,10 @@ describe('GameForm base game selector', () => {
     expect(options.map((o) => o.text())).toEqual(['No es una expansión', 'Catan'])
   })
 
-  it('pre-selects the game\'s current base game when editing an already-linked expansion', () => {
-    const { wrapper } = mountGameForm(
-      reactiveForm({ base_game_id: 'catan' }),
-      { entries: [makeEntry({ id: 'catan', name: 'Catan' })] },
-    )
+  it("pre-selects the game's current base game when editing an already-linked expansion", () => {
+    const { wrapper } = mountGameForm(reactiveForm({ base_game_id: 'catan' }), {
+      entries: [makeEntry({ id: 'catan', name: 'Catan' })],
+    })
 
     expect((wrapper.find('#base_game_id').element as HTMLSelectElement).value).toBe('catan')
   })

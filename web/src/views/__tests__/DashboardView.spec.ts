@@ -37,7 +37,9 @@ describe('DashboardView', () => {
   })
 
   it('does not show mechanics on the card - that detail belongs to the edit form, not a collection glance', () => {
-    const { wrapper } = mountDashboard([makeEntry({ name: 'Root', mechanics: ['Control de área'] })])
+    const { wrapper } = mountDashboard([
+      makeEntry({ name: 'Root', mechanics: ['Control de área'] }),
+    ])
 
     expect(wrapper.text()).not.toContain('Control de área')
   })
@@ -202,7 +204,10 @@ describe('DashboardView', () => {
   })
 
   it('shows the collection count next to the title', () => {
-    const { wrapper } = mountDashboard([makeEntry({ name: 'Root' }), makeEntry({ name: 'Ark Nova' })])
+    const { wrapper } = mountDashboard([
+      makeEntry({ name: 'Root' }),
+      makeEntry({ name: 'Ark Nova' }),
+    ])
 
     expect(wrapper.find('.count').text()).toBe('2 juegos')
   })
@@ -359,7 +364,10 @@ describe('DashboardView', () => {
       ])
 
       const rankOption = () =>
-        wrapper.find('.sort-criterion').findAll('option').find((o) => o.element.value === 'rank')
+        wrapper
+          .find('.sort-criterion')
+          .findAll('option')
+          .find((o) => o.element.value === 'rank')
       expect(rankOption()?.element.disabled).toBe(false)
 
       await wrapper.find('.type-filter').setValue('expansion')
@@ -446,7 +454,7 @@ describe('DashboardView', () => {
       expect(wrapper.find('.card-actions .btn-danger').text()).toContain('Quitar')
     })
 
-    it('arming one card\'s confirmation does not arm or remove a different card', async () => {
+    it("arming one card's confirmation does not arm or remove a different card", async () => {
       const root = makeEntry({ name: 'Root' })
       const catan = makeEntry({ name: 'Catan' })
       const { wrapper, games } = mountDashboard([root, catan])
@@ -475,17 +483,25 @@ describe('DashboardView', () => {
 
       const { wrapper } = mountDashboard([catan, seafarers])
 
-      const catanCard = wrapper.findAll('.game-card').find((card) => card.text().includes('Catan') && !card.text().includes('Seafarers'))
+      const catanCard = wrapper
+        .findAll('.game-card')
+        .find((card) => card.text().includes('Catan') && !card.text().includes('Seafarers'))
       expect(catanCard?.text()).toContain('+1 expansiones')
     })
 
     it('shows an "Expansión de X" badge on the expansion itself, not a count', () => {
       const catan = makeEntry({ id: 'catan', name: 'Catan' })
-      const seafarers = makeEntry({ base_game_id: 'catan', base_game_name: 'Catan', name: 'Catan: Seafarers' })
+      const seafarers = makeEntry({
+        base_game_id: 'catan',
+        base_game_name: 'Catan',
+        name: 'Catan: Seafarers',
+      })
 
       const { wrapper } = mountDashboard([catan, seafarers])
 
-      const seafarersCard = wrapper.findAll('.game-card').find((card) => card.text().includes('Seafarers'))
+      const seafarersCard = wrapper
+        .findAll('.game-card')
+        .find((card) => card.text().includes('Seafarers'))
       expect(seafarersCard?.text()).toContain('Expansión de Catan')
       expect(seafarersCard?.text()).not.toContain('expansiones')
     })
@@ -499,13 +515,19 @@ describe('DashboardView', () => {
 
   describe('clearing the whole library', () => {
     it('does not show the confirmation panel by default', () => {
-      const { wrapper } = mountDashboard([makeEntry({ name: 'Root' }), makeEntry({ name: 'Ark Nova' })])
+      const { wrapper } = mountDashboard([
+        makeEntry({ name: 'Root' }),
+        makeEntry({ name: 'Ark Nova' }),
+      ])
 
       expect(wrapper.find('.clear-confirm').exists()).toBe(false)
     })
 
     it('shows the confirmation panel with the count once "Vaciar biblioteca" is clicked', async () => {
-      const { wrapper } = mountDashboard([makeEntry({ name: 'Root' }), makeEntry({ name: 'Ark Nova' })])
+      const { wrapper } = mountDashboard([
+        makeEntry({ name: 'Root' }),
+        makeEntry({ name: 'Ark Nova' }),
+      ])
 
       await wrapper.find('.clear-library-btn').trigger('click')
 
@@ -537,7 +559,10 @@ describe('DashboardView', () => {
     })
 
     it('clears the collection once the count is confirmed', async () => {
-      const { wrapper, games } = mountDashboard([makeEntry({ name: 'Root' }), makeEntry({ name: 'Ark Nova' })])
+      const { wrapper, games } = mountDashboard([
+        makeEntry({ name: 'Root' }),
+        makeEntry({ name: 'Ark Nova' }),
+      ])
       vi.spyOn(games, 'clearCollection').mockResolvedValue()
 
       await wrapper.find('.clear-library-btn').trigger('click')
@@ -568,7 +593,11 @@ describe('DashboardView', () => {
       vi.spyOn(games, 'clearCollection').mockResolvedValue()
 
       await wrapper.find('.clear-library-btn').trigger('click')
-      await wrapper.find('.clear-confirm-row').findAll('.btn').filter((b) => !b.classes('btn-danger'))[0].trigger('click')
+      await wrapper
+        .find('.clear-confirm-row')
+        .findAll('.btn')
+        .filter((b) => !b.classes('btn-danger'))[0]
+        .trigger('click')
 
       expect(games.clearCollection).not.toHaveBeenCalled()
       expect(wrapper.find('.clear-confirm').exists()).toBe(false)

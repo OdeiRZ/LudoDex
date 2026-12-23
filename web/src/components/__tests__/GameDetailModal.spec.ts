@@ -298,12 +298,10 @@ describe('GameDetailModal', () => {
 
     it('fetches the description when it opens on a game that came without one, then shows it', async () => {
       const games = useGamesStore()
-      const fetch = vi
-        .spyOn(games, 'fetchDescription')
-        .mockResolvedValue({
-          description: 'A game about trade.',
-          description_es: 'Un juego de comercio.',
-        })
+      const fetch = vi.spyOn(games, 'fetchDescription').mockResolvedValue({
+        description: 'A game about trade.',
+        description_es: 'Un juego de comercio.',
+      })
 
       const wrapper = mountModal(listGame())
 
