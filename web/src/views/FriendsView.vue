@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { isAxiosError } from 'axios'
 import { useI18n } from 'vue-i18n'
 import { useFriendsStore, type Friend } from '@/stores/friends'
@@ -24,6 +24,14 @@ const searching = ref(false)
 const searched = ref(false)
 const searchResult = ref<Friend | null>(null)
 const searchError = ref<string | null>(null)
+
+// Un placeholder no es un nombre accesible (desaparece al escribir): el mismo texto
+// va también como aria-label.
+const searchPlaceholder = computed(() =>
+  searchForm.type === 'email'
+    ? t('friends.search.emailPlaceholder')
+    : t('friends.search.bggUsernamePlaceholder'),
+)
 
 async function onSearch() {
   searching.value = true
@@ -189,11 +197,8 @@ async function onUnblock(blockId: number) {
           v-model="searchForm.value"
           type="text"
           required
-          :placeholder="
-            searchForm.type === 'email'
-              ? $t('friends.search.emailPlaceholder')
-              : $t('friends.search.bggUsernamePlaceholder')
-          "
+          :aria-label="searchPlaceholder"
+          :placeholder="searchPlaceholder"
         />
         <button v-press type="submit" class="btn btn-primary" :disabled="searching">
           {{ searching ? $t('friends.search.searching') : $t('friends.search.submit') }}
