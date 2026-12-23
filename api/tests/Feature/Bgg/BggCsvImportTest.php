@@ -4,6 +4,7 @@ use App\Models\Category;
 use App\Models\Game;
 use App\Models\Mechanic;
 use App\Models\User;
+use App\Services\Bgg\BggCsvImportService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -507,4 +508,21 @@ it('ignores out-of-range values instead of aborting the import (PostgreSQL is st
         ->and($game->weight)->toBeNull()
         ->and($game->year_published)->toBeNull()
         ->and(mb_strlen($game->min_age))->toBe(20);
+});
+
+it('rejects a file with more rows than any real collection, before touching BGG or the catalog', function () {
+    actingAsUser();
+    Http::fake();
+
+    $rows = array_map(
+        fn (int $i) => ["Juego {$i}", (string) $i, 'expansion', '1', '0', '', '2.5', '30', '60', ...CSV_EXTRA],
+        range(1, BggCsvImportService::MAX_ROWS + 1),
+    );
+
+    postCsv(csvUpload(CSV_HEADER, $rows))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('file');
+
+    Http::assertNothingSent();
+    expect(Game::count())->toBe(0);
 });

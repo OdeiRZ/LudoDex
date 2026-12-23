@@ -32,6 +32,13 @@ class BggCsvImportService
 
     private const MAX_SMALLINT = 32_767;
 
+    /**
+     * Filas como máximo por archivo. Una colección real rara vez pasa de unos miles; sin
+     * tope, un CSV preparado con decenas de miles de expansiones hacía cientos de consultas
+     * a BGG en una sola importación (y podía hacer que BGG bloqueara la IP del servidor).
+     */
+    public const MAX_ROWS = 5000;
+
     private const REQUIRED_COLUMNS = [
         'objectname', 'objectid', 'itemtype', 'own', 'wishlist', 'privatecomment', 'avgweight',
         'minplaytime', 'maxplaytime', 'yearpublished', 'rank', 'average', 'bggrecagerange',
@@ -59,6 +66,12 @@ class BggCsvImportService
         while (($row = fgetcsv($handle)) !== false) {
             if (count($row) === count($header)) {
                 $rows[] = array_combine($header, $row);
+            }
+
+            if (count($rows) > self::MAX_ROWS) {
+                fclose($handle);
+
+                throw ValidationException::withMessages(['file' => [__('bgg.csv_too_many_rows', ['max' => self::MAX_ROWS])]]);
             }
         }
 
