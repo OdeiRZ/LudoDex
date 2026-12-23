@@ -5,7 +5,35 @@ use App\Models\Game;
 use App\Models\Mechanic;
 use App\Models\User;
 use App\Models\UserGame;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+
+/** Respuesta de BGG /thing para Catan (id 13), para las altas manuales con bgg_id. */
+function catanThing(): string
+{
+    return <<<'XML'
+    <?xml version="1.0" encoding="utf-8"?>
+    <items>
+        <item type="boardgame" id="13">
+            <image>https://example.com/catan.jpg</image>
+            <name type="primary" sortindex="1" value="Catan"/>
+            <yearpublished value="1995"/>
+            <minplayers value="3"/>
+            <maxplayers value="4"/>
+            <minplaytime value="60"/>
+            <maxplaytime value="120"/>
+            <link type="boardgamemechanic" id="2027" value="Trading"/>
+            <link type="boardgamecategory" id="1078" value="Negotiation"/>
+            <statistics page="1">
+                <ratings>
+                    <average value="7.13"/>
+                    <averageweight value="2.32"/>
+                </ratings>
+            </statistics>
+        </item>
+    </items>
+    XML;
+}
 
 it('rejects unauthenticated access', function () {
     $this->getJson('/api/games')->assertUnauthorized();
@@ -67,6 +95,7 @@ it('reuses an existing mechanic instead of duplicating it', function () {
 });
 
 it('reuses the existing shared game when a second user adds the same bgg_id', function () {
+    Http::fake(fn () => Http::response(catanThing()));
     $firstUser = actingAsUser();
     $this->postJson('/api/games', [
         'name' => 'Catan',
@@ -88,6 +117,7 @@ it('reuses the existing shared game when a second user adds the same bgg_id', fu
 });
 
 it('rejects adding a bgg_id the current user already has, instead of crashing', function () {
+    Http::fake(fn () => Http::response(catanThing()));
     actingAsUser();
     $this->postJson('/api/games', [
         'name' => 'Catan',
@@ -379,4 +409,65 @@ it('leaves each game\'s description out of the collection list (the detail modal
         ->assertJsonCount(1, 'data')
         ->assertJsonMissingPath('data.0.game.description')
         ->assertJsonMissingPath('data.0.game.description_es');
+});
+
+it('fills a manually added bgg_id from BGG, not from what was typed, since the catalog is shared', function () {
+    Http::fake(fn () => Http::response(catanThing()));
+    actingAsUser();
+
+    $this->postJson('/api/games', [
+        'name' => 'Nombre inventado',
+        'bgg_id' => 13,
+        'rating' => 1,
+        'min_players' => 9,
+        'max_players' => 9,
+        'mechanics' => ['Inventada'],
+        'status' => 'owned',
+    ])->assertCreated()->assertJsonPath('data.game.name', 'Catan');
+
+    $game = Game::where('bgg_id', 13)->firstOrFail();
+    expect($game->name)->toBe('Catan')
+        ->and((float) $game->rating)->toBe(7.13)
+        ->and($game->min_players)->toBe(3)
+        ->and($game->max_players)->toBe(4)
+        ->and($game->mechanics->pluck('name')->all())->toBe(['Trading']);
+});
+
+it('rejects a manually added bgg_id that does not exist on BGG', function () {
+    Http::fake(fn () => Http::response('<?xml version="1.0"?><items></items>'));
+    actingAsUser();
+
+    $this->postJson('/api/games', ['name' => 'Catan', 'bgg_id' => 999999, 'status' => 'owned'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('bgg_id');
+    expect(Game::count())->toBe(0);
+});
+
+it('still saves the game when BGG does not answer, but as a private entry without bgg_id', function () {
+    Http::fake(fn () => Http::response('', 503));
+    $user = actingAsUser();
+
+    $this->postJson('/api/games', ['name' => 'Catan', 'bgg_id' => 13, 'status' => 'owned'])->assertCreated();
+
+    expect(Game::where('bgg_id', 13)->exists())->toBeFalse()
+        ->and($user->games()->first()->game->name)->toBe('Catan');
+});
+
+it('takes the BGG data when an edit changes the bgg_id, and rejects one BGG does not know', function () {
+    $user = actingAsUser();
+    $game = Game::factory()->create(['bgg_id' => null, 'name' => 'Mi juego']);
+    $userGame = UserGame::factory()->for($user)->for($game)->create();
+
+    // Una sola llamada a Http::fake: si se repite, la primera respuesta sigue contestando a todo.
+    Http::fake(['*' => Http::sequence()
+        ->push('<?xml version="1.0"?><items></items>')
+        ->push(catanThing()),
+    ]);
+    $this->putJson("/api/games/{$userGame->id}", ['bgg_id' => 999999])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('bgg_id');
+
+    $this->putJson("/api/games/{$userGame->id}", ['bgg_id' => 13, 'name' => 'Otro nombre'])->assertOk();
+
+    expect($game->fresh())->bgg_id->toBe(13)->name->toBe('Catan');
 });

@@ -8,6 +8,7 @@ use App\Http\Requests\Games\UpdateUserGameRequest;
 use App\Http\Resources\UserGameResource;
 use App\Models\Game;
 use App\Models\UserGame;
+use App\Services\Bgg\BggClient;
 use App\Services\GameTaxonomySyncer;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -18,7 +19,16 @@ use Illuminate\Validation\ValidationException;
 
 class UserGameController extends Controller
 {
-    public function __construct(private readonly GameTaxonomySyncer $taxonomySyncer) {}
+    /** Campos del catálogo que, con un bgg_id, se toman de BGG y no de lo que escriba el usuario. */
+    private const BGG_FIELDS = [
+        'name', 'image_url', 'description', 'year_published', 'min_age', 'bgg_rank', 'rating',
+        'min_players', 'max_players', 'min_playtime_minutes', 'max_playtime_minutes', 'weight',
+    ];
+
+    public function __construct(
+        private readonly GameTaxonomySyncer $taxonomySyncer,
+        private readonly BggClient $bggClient,
+    ) {}
 
     public function index(Request $request): AnonymousResourceCollection
     {
@@ -33,7 +43,31 @@ class UserGameController extends Controller
 
     public function store(StoreUserGameRequest $request): UserGameResource
     {
-        $userGame = DB::transaction(function () use ($request) {
+        // El catálogo es compartido: la primera persona que da de alta un bgg_id fija
+        // la ficha que heredan las demás. Con los datos tal cual los escribía el
+        // usuario, un alta manual podía dejar un juego real con nombre o datos
+        // inventados para todos. Ahora, en un alta nueva con bgg_id, la ficha sale de
+        // BGG (normalmente ya en caché por "Rellenar desde BGG", sin otra llamada).
+        // Fuera de la transacción: no se espera a una petición HTTP con la base bloqueada.
+        $bggId = $request->validated('bgg_id');
+        $bggGame = null;
+        $keepBggId = true;
+
+        if ($bggId !== null && ! Game::where('bgg_id', $bggId)->exists()) {
+            $lookup = $this->bggClient->fetchGameByBggId($bggId);
+
+            if ($lookup['status'] === 'ready') {
+                $bggGame = $lookup['game'] ?? null;
+            } elseif (($lookup['transient'] ?? true) === false) {
+                throw ValidationException::withMessages(['bgg_id' => [__('bgg.game_not_found')]]);
+            } else {
+                // BGG no responde: se guarda igual, pero como ficha propia sin bgg_id,
+                // para no fijar en el catálogo compartido datos sin comprobar.
+                $keepBggId = false;
+            }
+        }
+
+        $userGame = DB::transaction(function () use ($request, $bggGame, $keepBggId) {
             // bgg_id is unique on games (has been since the very first
             // migration), so two different accounts manually adding the
             // same real BGG game - reachable any time "Rellenar desde BGG"
@@ -43,7 +77,7 @@ class UserGameController extends Controller
             // Reuses the existing shared row instead of trying to insert a
             // duplicate; a game with no bgg_id (hand-typed, not looked up)
             // still always gets its own row, same as before.
-            $bggId = $request->validated('bgg_id');
+            $bggId = $keepBggId ? $request->validated('bgg_id') : null;
             $game = $bggId !== null ? Game::where('bgg_id', $bggId)->first() : null;
 
             if ($game !== null) {
@@ -55,9 +89,21 @@ class UserGameController extends Controller
             } else {
                 try {
                     // Propia transacción: en PostgreSQL una violación única aborta la actual.
-                    $game = DB::transaction(function () use ($request) {
-                        $created = Game::create($request->safe()->except(['mechanics', 'categories', 'status']));
-                        $this->taxonomySyncer->sync($created, $request->validated('mechanics', []), $request->validated('categories', []));
+                    $game = DB::transaction(function () use ($request, $bggGame, $bggId) {
+                        $attributes = [...$request->safe()->except(['mechanics', 'categories', 'status']), 'bgg_id' => $bggId];
+                        $mechanics = $request->validated('mechanics', []);
+                        $categories = $request->validated('categories', []);
+
+                        if ($bggGame !== null) {
+                            foreach (self::BGG_FIELDS as $field) {
+                                $attributes[$field] = $bggGame[$field] ?? $attributes[$field] ?? null;
+                            }
+                            $mechanics = $bggGame['mechanics'] !== [] ? $bggGame['mechanics'] : $mechanics;
+                            $categories = $bggGame['categories'] !== [] ? $bggGame['categories'] : $categories;
+                        }
+
+                        $created = Game::create($attributes);
+                        $this->taxonomySyncer->sync($created, $mechanics, $categories);
 
                         return $created;
                     });
@@ -85,7 +131,24 @@ class UserGameController extends Controller
     {
         $this->authorize('update', $userGame);
 
-        DB::transaction(function () use ($request, $userGame) {
+        // Cambiar el bgg_id a otro juego de BGG: la ficha pasa a ser la de BGG, igual
+        // que en el alta (ver store()). Aquí no se guarda sin comprobar: es una edición
+        // y se puede reintentar.
+        $bggGame = null;
+        $newBggId = $request->validated('bgg_id');
+        if ($request->has('bgg_id') && $newBggId !== null && $newBggId !== $userGame->game->bgg_id) {
+            $lookup = $this->bggClient->fetchGameByBggId($newBggId);
+
+            if ($lookup['status'] !== 'ready') {
+                $message = ($lookup['transient'] ?? true) ? __('bgg.unreachable') : __('bgg.game_not_found');
+
+                throw ValidationException::withMessages(['bgg_id' => [$message]]);
+            }
+
+            $bggGame = $lookup['game'] ?? null;
+        }
+
+        DB::transaction(function () use ($request, $userGame, $bggGame) {
             // The edit form always resubmits every field, changed or not (it
             // has no per-field dirty tracking), so checking presence alone
             // - the previous behaviour - flagged a untouched save as
@@ -100,16 +163,26 @@ class UserGameController extends Controller
             // current values instead means only a genuine change triggers
             // the gate.
             $gameAttributes = $request->safe()->except(['mechanics', 'categories', 'status']);
+            $requestedMechanics = $request->validated('mechanics');
+            $requestedCategories = $request->validated('categories');
+
+            if ($bggGame !== null) {
+                foreach (self::BGG_FIELDS as $field) {
+                    $gameAttributes[$field] = $bggGame[$field] ?? $gameAttributes[$field] ?? null;
+                }
+                $requestedMechanics = $bggGame['mechanics'] !== [] ? $bggGame['mechanics'] : $requestedMechanics;
+                $requestedCategories = $bggGame['categories'] !== [] ? $bggGame['categories'] : $requestedCategories;
+            }
             $changedGameAttributes = collect($gameAttributes)
                 ->reject(fn ($value, $key) => $this->sameValue($userGame->game->{$key}, $value))
                 ->all();
 
             $currentMechanics = $userGame->game->mechanics->pluck('name')->all();
             $currentCategories = $userGame->game->categories->pluck('name')->all();
-            $mechanicsChanged = $request->has('mechanics')
-                && $this->namesDiffer($request->validated('mechanics'), $currentMechanics);
-            $categoriesChanged = $request->has('categories')
-                && $this->namesDiffer($request->validated('categories'), $currentCategories);
+            $mechanicsChanged = $requestedMechanics !== null
+                && $this->namesDiffer($requestedMechanics, $currentMechanics);
+            $categoriesChanged = $requestedCategories !== null
+                && $this->namesDiffer($requestedCategories, $currentCategories);
 
             $touchesGame = $changedGameAttributes !== [] || $mechanicsChanged || $categoriesChanged;
 
@@ -124,8 +197,8 @@ class UserGameController extends Controller
             if ($mechanicsChanged || $categoriesChanged) {
                 $this->taxonomySyncer->sync(
                     $userGame->game,
-                    $request->validated('mechanics', $currentMechanics),
-                    $request->validated('categories', $currentCategories),
+                    $requestedMechanics ?? $currentMechanics,
+                    $requestedCategories ?? $currentCategories,
                 );
             }
 

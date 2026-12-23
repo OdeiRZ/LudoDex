@@ -559,7 +559,7 @@ class BggClient
      * "import from BGG" button - unlike fetchCollection, /thing answers
      * synchronously (no 202-while-queued state to poll).
      *
-     * @return array{status: 'ready'|'error', message?: string, game?: array{bgg_id: int, name: string, image_url: ?string, description: ?string, year_published: ?int, min_age: ?string, bgg_rank: ?int, rating: ?float, min_players: ?int, max_players: ?int, min_playtime_minutes: ?int, max_playtime_minutes: ?int, weight: ?float, mechanics: list<string>, categories: list<string>}}
+     * @return array{status: 'ready'|'error', message?: string, transient?: bool, game?: array{bgg_id: int, name: string, image_url: ?string, description: ?string, year_published: ?int, min_age: ?string, bgg_rank: ?int, rating: ?float, min_players: ?int, max_players: ?int, min_playtime_minutes: ?int, max_playtime_minutes: ?int, weight: ?float, mechanics: list<string>, categories: list<string>}}
      */
     public function fetchGameByBggId(int $bggId): array
     {
@@ -567,6 +567,7 @@ class BggClient
             return [
                 'status' => 'error',
                 'message' => __('bgg.token_missing'),
+                'transient' => true,
             ];
         }
 
@@ -584,17 +585,17 @@ class BggClient
         } catch (ConnectionException $e) {
             Log::warning('BGG /thing lookup failed to connect', ['bgg_id' => $bggId, 'exception' => $e->getMessage()]);
 
-            return ['status' => 'error', 'message' => __('bgg.unreachable')];
+            return ['status' => 'error', 'message' => __('bgg.unreachable'), 'transient' => true];
         }
 
         if (! $response->successful()) {
-            return ['status' => 'error', 'message' => __('bgg.unreachable')];
+            return ['status' => 'error', 'message' => __('bgg.unreachable'), 'transient' => true];
         }
 
         $xml = @simplexml_load_string($response->body());
 
         if ($xml === false || ! isset($xml->item)) {
-            return ['status' => 'error', 'message' => __('bgg.game_not_found')];
+            return ['status' => 'error', 'message' => __('bgg.game_not_found'), 'transient' => false];
         }
 
         $detail = $this->parseGameDetail($xml->item);
