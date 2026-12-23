@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Notifications\FriendRequestReceivedNotification;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -155,7 +156,10 @@ class FriendshipService
         // Solo si quien la envía tiene el email verificado: con registro abierto, cuentas recién
         // creadas podían usar el remitente de LudoDex para mandar correos con el nombre que quisieran.
         try {
-            if ($me->hasVerifiedEmail()) {
+            // Como mucho un correo al día por pareja: el límite de 6/min no impedía enviar,
+            // cancelar y reenviar en bucle (unos 360 correos por hora a la misma persona).
+            // Cache::add es atómico: solo la primera petición del día lo consigue.
+            if ($me->hasVerifiedEmail() && Cache::add("friend-request-mail|{$me->id}|{$target->id}", true, 86_400)) {
                 $target->notify(new FriendRequestReceivedNotification($me));
             }
         } catch (\Throwable $e) {

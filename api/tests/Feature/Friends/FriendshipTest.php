@@ -372,3 +372,16 @@ it('does not email the recipient when the sender has not verified their own emai
 
     Notification::assertNothingSent();
 });
+
+it('emails the recipient once a day at most, even if the request is cancelled and sent again', function () {
+    Notification::fake();
+    actingAsUser();
+    $target = User::factory()->create(['discoverable' => true]);
+
+    foreach (range(1, 3) as $_) {
+        $id = $this->postJson('/api/friends/requests', ['user_id' => $target->id])->assertCreated()->json('data.id');
+        $this->deleteJson("/api/friends/requests/{$id}")->assertNoContent();
+    }
+
+    Notification::assertSentToTimes($target, FriendRequestReceivedNotification::class, 1);
+});
