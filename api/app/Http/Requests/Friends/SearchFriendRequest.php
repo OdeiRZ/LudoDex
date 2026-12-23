@@ -20,8 +20,8 @@ class SearchFriendRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required_without:bgg_username', 'nullable', 'email'],
-            'bgg_username' => ['required_without:email', 'nullable', 'string'],
+            'email' => ['required_without:bgg_username', 'nullable', 'email', 'max:255'],
+            'bgg_username' => ['required_without:email', 'nullable', 'string', 'max:255'],
         ];
     }
 }
