@@ -17,6 +17,17 @@ proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
   cuenta recorriera el catálogo compartido y gastara la cuota mensual de DeepL de todos.
   Ahora, 100 traducciones nuevas por usuario y día (lo ya traducido no cuenta).
 - La búsqueda de amigos limita el email y el usuario de BGG a 255 caracteres.
+- **Guardar el perfil tiene su propio límite (20 por minuto).** Cada cambio de usuario de
+  BGG consulta su avatar a BGG, y la ruta solo tenía el límite general de 300/min: bastaba
+  para que BGG bloqueara la IP del servidor y fallaran las importaciones de todos.
+- **El avatar de BGG solo se guarda si es una URL `https`**, ya que se pinta tal cual en un
+  `<img>` (nada de `http:`, `data:` o `javascript:`).
+- **El campo de búsqueda de amigos tiene nombre accesible** (antes solo un placeholder, que
+  desaparece al escribir).
+- Nuevo test que comprueba que español e inglés tienen las mismas claves de traducción.
+- Revisado sin cambios: claves de traducción usadas en el código (todas existen), índices de
+  las 15 claves foráneas, consultas de estadísticas (agregadas, sin N+1), cambio de
+  contraseña y de email, restablecer contraseña y lo que se escribe en los logs.
 - Dependencias: 43 avisos de seguridad de `composer audit` (Laravel, Symfony, Guzzle,
   Carbon...) y 2 críticos de `npm audit` (Vite).
 
