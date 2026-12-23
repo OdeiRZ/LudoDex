@@ -305,6 +305,25 @@ it('treats a literal "N/A" avatar the same as no avatar at all', function () {
     expect((new BggClient)->fetchUserAvatar('odei'))->toBeNull();
 });
 
+it('only accepts an https avatar, since it ends up straight in an <img>', function () {
+    $avatar = fn (string $value) => Http::response(
+        '<?xml version="1.0"?><user id="1" name="odei"><avatarlink value="'.htmlspecialchars($value).'"/></user>'
+    );
+    Http::fake(['*' => Http::sequence()
+        ->pushResponse($avatar('http://example.com/a.jpg'))
+        ->pushResponse($avatar('javascript:alert(1)'))
+        ->pushResponse($avatar('data:image/png;base64,AAAA'))
+        ->pushResponse($avatar('N/A'))
+        ->pushResponse($avatar('https://cf.geekdo-static.com/a.jpg')),
+    ]);
+
+    $client = new BggClient;
+    foreach (range(1, 4) as $_) {
+        expect($client->fetchUserAvatar('odei'))->toBeNull();
+    }
+    expect($client->fetchUserAvatar('odei'))->toBe('https://cf.geekdo-static.com/a.jpg');
+});
+
 it('returns null for a user response with no id (unknown username)', function () {
     Http::fake(fn () => Http::response('<?xml version="1.0"?><user></user>'));
 

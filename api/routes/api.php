@@ -44,7 +44,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/user', fn (Request $request) => $request->user());
     // Todo lo que la app pide al abrirse, en una petición condicional (ETag).
     Route::get('/bootstrap', [BootstrapController::class, 'show']);
-    Route::put('/user', [ProfileController::class, 'update']);
+    // Cambiar el usuario de BGG consulta su avatar a BGG: sin un límite propio (solo el
+    // general de 300/min), se podía hacer que BGG bloqueara la IP del servidor para todos.
+    Route::put('/user', [ProfileController::class, 'update'])->middleware('throttle:20,1,profile-update');
     Route::delete('/user', [ProfileController::class, 'destroy'])->middleware('throttle:6,1,delete-account');
     Route::put('/user/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:6,1,password-change');
 

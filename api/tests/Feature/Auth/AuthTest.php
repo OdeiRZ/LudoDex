@@ -478,3 +478,13 @@ it('deletes the account with the right password, and its data with it', function
         ->and(DB::table('user_games')->where('user_id', $user->id)->count())->toBe(0)
         ->and(DB::table('personal_access_tokens')->where('tokenable_id', $user->id)->count())->toBe(0);
 });
+
+it('limits how often the profile can be saved, since each BGG username change asks BGG for the avatar', function () {
+    $user = actingAsUser();
+
+    for ($i = 0; $i < 20; $i++) {
+        $this->putJson('/api/user', ['name' => "Nombre {$i}", 'email' => $user->email])->assertOk();
+    }
+
+    $this->putJson('/api/user', ['name' => 'Uno más', 'email' => $user->email])->assertTooManyRequests();
+});

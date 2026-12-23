@@ -661,7 +661,10 @@ class BggClient
 
         $avatar = isset($xml->avatarlink) ? (string) $xml->avatarlink['value'] : '';
 
-        return ($avatar !== '' && $avatar !== 'N/A') ? $avatar : null;
+        // Se pinta tal cual en un <img>: solo una URL https (nada de http:, data:, javascript:...).
+        return ($avatar !== '' && $avatar !== 'N/A' && str_starts_with($avatar, 'https://') && strlen($avatar) <= 2048)
+            ? $avatar
+            : null;
     }
 
     /**
