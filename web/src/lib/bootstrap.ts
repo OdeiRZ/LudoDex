@@ -84,7 +84,12 @@ function loadStored(token: string, storage: KeyValueStorage | null): Stored | nu
   }
 }
 
-function saveStored(token: string, etag: string, body: BootstrapData, storage: KeyValueStorage | null) {
+function saveStored(
+  token: string,
+  etag: string,
+  body: BootstrapData,
+  storage: KeyValueStorage | null,
+) {
   try {
     const stored: Stored = { v: BOOTSTRAP_VERSION, tokenTail: tokenTail(token), etag, body }
     storage?.setItem(BOOTSTRAP_KEY, JSON.stringify(stored))

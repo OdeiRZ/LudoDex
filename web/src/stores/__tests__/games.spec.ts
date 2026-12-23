@@ -26,8 +26,10 @@ describe('useGamesStore', () => {
     const entry = makeEntry({ name: 'Root' })
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
       if (url === '/games') return Promise.resolve({ data: { data: [entry] } })
-      if (url === '/mechanics') return Promise.resolve({ data: { data: [{ id: 1, name: 'Drafting' }] } })
-      if (url === '/categories') return Promise.resolve({ data: { data: [{ id: 1, name: 'Bluffing' }] } })
+      if (url === '/mechanics')
+        return Promise.resolve({ data: { data: [{ id: 1, name: 'Drafting' }] } })
+      if (url === '/categories')
+        return Promise.resolve({ data: { data: [{ id: 1, name: 'Bluffing' }] } })
       throw new Error(`unexpected url ${url}`)
     })
     const store = useGamesStore()
@@ -48,7 +50,9 @@ describe('useGamesStore', () => {
     // created promise (as a naive `mockImplementation` capturing its own
     // resolver each time would) would leave the other two stuck forever.
     let resolveFetch: (value: unknown) => void = () => {}
-    const pending = new Promise((resolve) => { resolveFetch = resolve })
+    const pending = new Promise((resolve) => {
+      resolveFetch = resolve
+    })
     vi.mocked(apiClient.get).mockImplementation(() => pending)
     const store = useGamesStore()
 
@@ -157,7 +161,9 @@ describe('useGamesStore', () => {
     const otherGame = makeEntry({ id: 'g2', description: 'Something else.' })
     const store = useGamesStore()
     store.collection = [root, otherGame]
-    vi.mocked(apiClient.post).mockResolvedValue({ data: { description_es: 'Un juego sobre facciones del bosque.' } })
+    vi.mocked(apiClient.post).mockResolvedValue({
+      data: { description_es: 'Un juego sobre facciones del bosque.' },
+    })
 
     const result = await store.translateDescription('g1')
 
@@ -176,7 +182,9 @@ describe('useGamesStore', () => {
     const root = makeEntry({ id: 'g1', description: 'A game about woodland factions.' })
     const store = useGamesStore()
     store.collection = [root]
-    vi.mocked(apiClient.post).mockResolvedValue({ data: { description_es: 'Un juego sobre facciones del bosque.' } })
+    vi.mocked(apiClient.post).mockResolvedValue({
+      data: { description_es: 'Un juego sobre facciones del bosque.' },
+    })
 
     const plays = usePlaysStore()
     plays.entries = [
@@ -219,7 +227,7 @@ describe('useGamesStore', () => {
   })
 
   describe('fetchDescription', () => {
-    it('asks the API for a game\'s description once per session and remembers it', async () => {
+    it("asks the API for a game's description once per session and remembers it", async () => {
       vi.mocked(apiClient.get).mockResolvedValue({
         data: { description: 'A game about trade.', description_es: null },
       })
@@ -236,15 +244,22 @@ describe('useGamesStore', () => {
 
     it('does not cache a failure, so opening the game again retries', async () => {
       vi.mocked(apiClient.get).mockRejectedValueOnce(new Error('network error'))
-      vi.mocked(apiClient.get).mockResolvedValueOnce({ data: { description: 'Texto.', description_es: null } })
+      vi.mocked(apiClient.get).mockResolvedValueOnce({
+        data: { description: 'Texto.', description_es: null },
+      })
       const store = useGamesStore()
 
       await expect(store.fetchDescription('g1')).rejects.toThrow()
-      await expect(store.fetchDescription('g1')).resolves.toEqual({ description: 'Texto.', description_es: null })
+      await expect(store.fetchDescription('g1')).resolves.toEqual({
+        description: 'Texto.',
+        description_es: null,
+      })
     })
 
     it('keeps the remembered description in step with a translation done afterwards', async () => {
-      vi.mocked(apiClient.get).mockResolvedValue({ data: { description: 'Texto.', description_es: null } })
+      vi.mocked(apiClient.get).mockResolvedValue({
+        data: { description: 'Texto.', description_es: null },
+      })
       vi.mocked(apiClient.post).mockResolvedValue({ data: { description_es: 'Traducido.' } })
       const store = useGamesStore()
 

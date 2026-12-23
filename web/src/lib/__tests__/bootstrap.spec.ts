@@ -25,7 +25,11 @@ async function load() {
   const api = await import('@/lib/api')
   const boot = await import('@/lib/bootstrap')
   vi.mocked(api.getStoredToken).mockReturnValue(TOKEN)
-  return { get: vi.mocked(api.apiClient.get), getStoredToken: vi.mocked(api.getStoredToken), ...boot }
+  return {
+    get: vi.mocked(api.apiClient.get),
+    getStoredToken: vi.mocked(api.getStoredToken),
+    ...boot,
+  }
 }
 
 describe('lib/bootstrap', () => {
@@ -111,7 +115,11 @@ describe('lib/bootstrap', () => {
 
   it('ignores a copy kept by another session (different token)', async () => {
     const first = await load()
-    first.get.mockResolvedValue({ status: 200, data: payload('De otro'), headers: { etag: '"v1"' } })
+    first.get.mockResolvedValue({
+      status: 200,
+      data: payload('De otro'),
+      headers: { etag: '"v1"' },
+    })
     first.prefetchBootstrap()
     await first.takeBootstrap('games')
 
@@ -120,7 +128,10 @@ describe('lib/bootstrap', () => {
     second.get.mockResolvedValue({ status: 200, data: payload('Mío'), headers: { etag: '"v2"' } })
     second.prefetchBootstrap()
 
-    expect(second.get).toHaveBeenCalledWith('/bootstrap', expect.objectContaining({ headers: undefined }))
+    expect(second.get).toHaveBeenCalledWith(
+      '/bootstrap',
+      expect.objectContaining({ headers: undefined }),
+    )
     expect((await second.takeBootstrap('games'))?.games[0]?.game.name).toBe('Mío')
   })
 

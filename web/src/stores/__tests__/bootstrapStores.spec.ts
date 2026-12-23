@@ -102,7 +102,9 @@ describe('stores reading the bootstrap request', () => {
   it('falls back to its own requests when the bootstrap request fails', async () => {
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
       if (url === '/bootstrap') return Promise.reject(new Error('network error'))
-      return Promise.resolve({ data: { data: url === '/games' ? [makeEntry({ name: 'Root' })] : [] } })
+      return Promise.resolve({
+        data: { data: url === '/games' ? [makeEntry({ name: 'Root' })] : [] },
+      })
     })
     const games = useGamesStore()
 

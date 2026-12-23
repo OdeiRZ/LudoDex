@@ -88,9 +88,10 @@ const CSV_HEADER = [
 ].join(',')
 
 /** Una exportación de BGG ("Export as CSV") mínima, solo con juegos base: no consulta BGG. */
-export function bggCsv(rows: { name: string; bggId: number }[]): string {
+export function bggCsv(rows: { name: string; bggId: number; wishlist?: boolean }[]): string {
   const lines = rows.map(
-    (row) => `${row.name},${row.bggId},standalone,1,0,,2.5,30,60,2015,100,7.5,10+,2,4`,
+    (row) =>
+      `${row.name},${row.bggId},standalone,${row.wishlist ? '0,1' : '1,0'},,2.5,30,60,2015,100,7.5,10+,2,4`,
   )
   return [CSV_HEADER, ...lines].join('\n') + '\n'
 }

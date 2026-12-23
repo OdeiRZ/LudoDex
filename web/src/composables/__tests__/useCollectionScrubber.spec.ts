@@ -22,11 +22,16 @@ beforeEach(() => {
   localStorage.clear()
 })
 
-function fakePointerEvent(overrides: Partial<PointerEvent> & { clientY: number; currentTarget: EventTarget }) {
+function fakePointerEvent(
+  overrides: Partial<PointerEvent> & { clientY: number; currentTarget: EventTarget },
+) {
   return { pointerId: 1, pointerType: 'mouse', ...overrides } as PointerEvent
 }
 
-function setup(entries: UserGame[], overrides: { criterion?: ScrubberCriterion; order?: 'asc' | 'desc' } = {}) {
+function setup(
+  entries: UserGame[],
+  overrides: { criterion?: ScrubberCriterion; order?: 'asc' | 'desc' } = {},
+) {
   const sortCriterion = ref<ScrubberCriterion>(overrides.criterion ?? 'name')
   const sortOrder = ref<'asc' | 'desc'>(overrides.order ?? 'asc')
   const pool = computed(() => entries)
@@ -34,7 +39,11 @@ function setup(entries: UserGame[], overrides: { criterion?: ScrubberCriterion; 
   const listEl = document.createElement('ul')
   const listRef = ref<HTMLElement | null>(listEl)
   const hidden = ref(false)
-  const labels = computed(() => ({ name: 'Saltar a una letra', year: 'Saltar a una década', rank: 'Saltar a un tramo' }))
+  const labels = computed(() => ({
+    name: 'Saltar a una letra',
+    year: 'Saltar a una década',
+    rank: 'Saltar a un tramo',
+  }))
 
   const scrubber = useCollectionScrubber({
     sortCriterion,
@@ -227,7 +236,13 @@ describe('useCollectionScrubber - year mode buckets', () => {
 describe('useCollectionScrubber - rank mode buckets', () => {
   it('uses the fixed rank tiers regardless of what the collection actually spans', () => {
     const { scrubber } = setup(bigCollection(), { criterion: 'rank' })
-    expect(scrubber.displayBuckets.value.slice(0, 5)).toEqual(['≤100', '101-500', '501-1k', '1k-5k', '5k+'])
+    expect(scrubber.displayBuckets.value.slice(0, 5)).toEqual([
+      '≤100',
+      '101-500',
+      '501-1k',
+      '1k-5k',
+      '5k+',
+    ])
   })
 
   it('adds a trailing "?" only while at least one game is unranked', () => {
@@ -244,7 +259,14 @@ describe('useCollectionScrubber - rank mode buckets', () => {
     const entries = bigCollection()
     entries.push(makeEntry({ name: 'Homebrew', year_published: 2020, bgg_rank: null }))
     const { scrubber } = setup(entries, { criterion: 'rank', order: 'desc' })
-    expect(scrubber.displayBuckets.value).toEqual(['5k+', '1k-5k', '501-1k', '101-500', '≤100', '?'])
+    expect(scrubber.displayBuckets.value).toEqual([
+      '5k+',
+      '1k-5k',
+      '501-1k',
+      '101-500',
+      '≤100',
+      '?',
+    ])
   })
 })
 
@@ -479,7 +501,10 @@ describe('useCollectionScrubber - drag-handle repositioning', () => {
     vi.stubGlobal('innerHeight', height)
   }
 
-  function stubStripRect(el: HTMLElement, rect: { top: number; left: number; width: number; height: number }) {
+  function stubStripRect(
+    el: HTMLElement,
+    rect: { top: number; left: number; width: number; height: number },
+  ) {
     vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
       top: rect.top,
       left: rect.left,
@@ -506,7 +531,9 @@ describe('useCollectionScrubber - drag-handle repositioning', () => {
     scrubber.scrubberRef.value = strip
     const handle = document.createElement('div')
 
-    scrubber.startHandleDrag(fakePointerEvent({ clientY: 100, clientX: 200, currentTarget: handle }))
+    scrubber.startHandleDrag(
+      fakePointerEvent({ clientY: 100, clientX: 200, currentTarget: handle }),
+    )
     scrubber.moveHandleDrag(fakePointerEvent({ clientY: 120, clientX: 210, currentTarget: handle }))
 
     expect(scrubber.scrubberStyle.value).toEqual({
@@ -526,7 +553,9 @@ describe('useCollectionScrubber - drag-handle repositioning', () => {
     scrubber.scrubberRef.value = strip
     const handle = document.createElement('div')
 
-    scrubber.startHandleDrag(fakePointerEvent({ clientY: 110, clientX: 215, currentTarget: handle }))
+    scrubber.startHandleDrag(
+      fakePointerEvent({ clientY: 110, clientX: 215, currentTarget: handle }),
+    )
     scrubber.moveHandleDrag(fakePointerEvent({ clientY: 110, clientX: 215, currentTarget: handle }))
 
     // No net movement yet, but the corner should land back where the strip
@@ -542,11 +571,17 @@ describe('useCollectionScrubber - drag-handle repositioning', () => {
     scrubber.scrubberRef.value = strip
     const handle = document.createElement('div')
 
-    scrubber.startHandleDrag(fakePointerEvent({ clientY: 100, clientX: 200, currentTarget: handle }))
-    scrubber.moveHandleDrag(fakePointerEvent({ clientY: -500, clientX: -500, currentTarget: handle }))
+    scrubber.startHandleDrag(
+      fakePointerEvent({ clientY: 100, clientX: 200, currentTarget: handle }),
+    )
+    scrubber.moveHandleDrag(
+      fakePointerEvent({ clientY: -500, clientX: -500, currentTarget: handle }),
+    )
     expect(scrubber.scrubberStyle.value).toMatchObject({ top: '0px', left: '0px' })
 
-    scrubber.moveHandleDrag(fakePointerEvent({ clientY: 5000, clientX: 5000, currentTarget: handle }))
+    scrubber.moveHandleDrag(
+      fakePointerEvent({ clientY: 5000, clientX: 5000, currentTarget: handle }),
+    )
     expect(scrubber.scrubberStyle.value).toMatchObject({ top: '500px', left: '950px' })
   })
 
@@ -558,7 +593,9 @@ describe('useCollectionScrubber - drag-handle repositioning', () => {
     scrubber.scrubberRef.value = strip
     const handle = document.createElement('div')
 
-    scrubber.startHandleDrag(fakePointerEvent({ clientY: 100, clientX: 200, currentTarget: handle }))
+    scrubber.startHandleDrag(
+      fakePointerEvent({ clientY: 100, clientX: 200, currentTarget: handle }),
+    )
     scrubber.moveHandleDrag(fakePointerEvent({ clientY: 150, clientX: 250, currentTarget: handle }))
 
     expect(JSON.parse(localStorage.getItem('ludodex-scrubber-position') ?? 'null')).toEqual({
@@ -578,7 +615,9 @@ describe('useCollectionScrubber - drag-handle repositioning', () => {
     scrubber.scrubberRef.value = strip
     const handle = document.createElement('div')
 
-    scrubber.startHandleDrag(fakePointerEvent({ clientY: 100, clientX: 200, currentTarget: handle }))
+    scrubber.startHandleDrag(
+      fakePointerEvent({ clientY: 100, clientX: 200, currentTarget: handle }),
+    )
     scrubber.moveHandleDrag(fakePointerEvent({ clientY: 150, clientX: 250, currentTarget: handle }))
     expect(scrubber.scrubberStyle.value).not.toEqual({})
 

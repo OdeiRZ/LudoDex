@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { API_URL } from './constants'
 import { bggCsv, createSession, createShareLink, importCsv, signIn } from './session'
 
 // Accesibilidad (WCAG 2.1 AA) de las pantallas principales, en tema claro y oscuro, con axe
@@ -37,7 +38,15 @@ for (const theme of ['light', 'dark'] as const) {
   test(`main screens pass axe in the ${theme} theme`, async ({ page, request }) => {
     test.setTimeout(150_000)
     const session = await createSession(request)
-    await importCsv(request, session, bggCsv([{ name: 'Catan', bggId: 13 }]))
+    // Uno que tiene y uno que quiere: cada uno lleva su etiqueta de color.
+    await importCsv(
+      request,
+      session,
+      bggCsv([
+        { name: 'Catan', bggId: 13 },
+        { name: 'Brass', bggId: 224517, wishlist: true },
+      ]),
+    )
     const token = await createShareLink(request, session)
     await page.addInitScript((value) => localStorage.setItem('ludodex-theme', value), theme)
 
@@ -52,11 +61,47 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByText('Catan')).toBeVisible()
     await check(page, 'colección pública', found)
 
+    // Una amiga con la que comparar colección (por la API: el flujo ya lo prueba friends.spec.ts).
+    const friend = await createSession(request, 'Amiga E2E')
+    await importCsv(request, friend, bggCsv([{ name: 'Azul', bggId: 230802 }]))
+    await request.put(`${API_URL}/user`, {
+      data: { name: friend.name, email: friend.email, discoverable: true },
+      headers: friend.authHeaders,
+    })
+    const friendId = (
+      await (await request.get(`${API_URL}/user`, { headers: friend.authHeaders })).json()
+    ).id as number
+    await request.post(`${API_URL}/friends/requests`, {
+      data: { user_id: friendId },
+      headers: session.authHeaders,
+    })
+    const pending = await request.get(`${API_URL}/friends/requests`, {
+      headers: friend.authHeaders,
+    })
+    const requestId = (await pending.json()).data.incoming[0].id as number
+    await request.post(`${API_URL}/friends/requests/${requestId}/accept`, {
+      headers: friend.authHeaders,
+    })
+    const games = await request.get(`${API_URL}/games`, { headers: session.authHeaders })
+    const entryId = (await games.json()).data[0].id as string
+
     await signIn(page, session)
-    for (const screen of PRIVATE_SCREENS) {
+    for (const screen of [
+      ...PRIVATE_SCREENS,
+      './games/new',
+      `./games/${entryId}/edit`,
+      `./friends/${friendId}`,
+      './no-existe',
+    ]) {
       await page.goto(screen)
       await check(page, screen, found)
     }
+
+    // El detalle de un juego (modal) desde la colección.
+    await page.goto('./')
+    await page.getByRole('button', { name: 'Ver detalles' }).first().click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await check(page, 'detalle del juego', found)
 
     expect(found).toEqual([])
   })

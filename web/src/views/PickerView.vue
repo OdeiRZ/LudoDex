@@ -1942,8 +1942,11 @@ contrast over a light patch of an arbitrary photo without a solid fill. */
 }
 
 .results :deep(.badge-accent) {
-  background: var(--color-accent);
-  color: #fff;
+  background: var(--color-accent-solid);
+  color: var(--color-on-accent-solid);
+  /* La sombra de la portada (GameCard .cover-scrim) es para texto blanco sobre una foto:
+     con el texto oscuro del tema oscuro, oscurecía el fondo de las letras (axe, 4,2:1). */
+  text-shadow: none;
 }
 
 .results :deep(.badge-rank) {

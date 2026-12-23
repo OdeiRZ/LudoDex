@@ -1553,8 +1553,11 @@ light patch of the image, so it needs a solid fill here instead. */
 }
 
 .games :deep(.badge-accent) {
-  background: var(--color-accent);
-  color: #fff;
+  background: var(--color-accent-solid);
+  color: var(--color-on-accent-solid);
+  /* La sombra de la portada (GameCard .cover-scrim) es para texto blanco sobre una foto:
+     con el texto oscuro del tema oscuro, oscurecía el fondo de las letras (axe, 4,2:1). */
+  text-shadow: none;
 }
 
 .games :deep(.badge-icon) {

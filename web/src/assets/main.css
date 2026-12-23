@@ -154,14 +154,14 @@ both the collection's "Quitar" and the edit page's "Eliminar juego". */
 next to "eliminar"/"quitar" in the same row, and sharing the exact same
 red made both actions read as interchangeable at a glance. */
 .btn-warning {
-  color: var(--color-accent);
-  border-color: var(--color-accent);
+  color: var(--color-accent-text);
+  border-color: var(--color-accent-text);
   background: transparent;
 }
 
 .btn-warning:hover:not(:disabled) {
-  background: var(--color-accent);
-  color: #fff;
+  background: var(--color-accent-solid);
+  color: var(--color-on-accent-solid);
 }
 
 /* Same "armed" fill as .btn-danger-confirm, same reasoning - blocking
@@ -169,8 +169,8 @@ someone also deletes any existing friendship/request between you (see
 BlockService::block()), so it deserves the same click-again-to-confirm
 safety net as "eliminar amigo", not a single unconfirmed click. */
 .btn-warning-confirm {
-  background: var(--color-accent);
-  color: #fff;
+  background: var(--color-accent-solid);
+  color: var(--color-on-accent-solid);
 }
 
 /* Cards */
@@ -302,7 +302,7 @@ friend gets checked. */
 
 .badge-accent {
   background: color-mix(in srgb, var(--color-accent) 20%, transparent);
-  color: var(--color-accent);
+  color: var(--color-accent-text);
 }
 
 .badge-primary {

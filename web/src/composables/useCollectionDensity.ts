@@ -10,7 +10,9 @@ export type Density = 'comfortable' | 'compact'
 // mount is what makes toggling it in one view show up correctly the next
 // time the other one loads.
 export function useCollectionDensity() {
-  const density = ref<Density>(localStorage.getItem(STORAGE_KEY) === 'compact' ? 'compact' : 'comfortable')
+  const density = ref<Density>(
+    localStorage.getItem(STORAGE_KEY) === 'compact' ? 'compact' : 'comfortable',
+  )
 
   function toggle() {
     density.value = density.value === 'compact' ? 'comfortable' : 'compact'

@@ -68,7 +68,10 @@ function loadStoredPosition(): ScrubberPosition | null {
 // drag, and again on every resize - a position saved on a wide desktop
 // window would otherwise strand the strip off the edge of a narrower one
 // reopened later.
-function clampPosition(position: ScrubberPosition, size: { width: number; height: number }): ScrubberPosition {
+function clampPosition(
+  position: ScrubberPosition,
+  size: { width: number; height: number },
+): ScrubberPosition {
   return {
     top: Math.min(Math.max(position.top, 0), Math.max(0, window.innerHeight - size.height)),
     left: Math.min(Math.max(position.left, 0), Math.max(0, window.innerWidth - size.width)),
@@ -132,7 +135,8 @@ export interface UseCollectionScrubberOptions {
 }
 
 export function useCollectionScrubber(options: UseCollectionScrubberOptions) {
-  const { sortCriterion, sortOrder, pool, filtered, listRef, hidden, labels, resolveJumpTarget } = options
+  const { sortCriterion, sortOrder, pool, filtered, listRef, hidden, labels, resolveJumpTarget } =
+    options
 
   // Sorted oldest-first; this is the scrubber's own canonical order for
   // year mode, the same role ALPHABET plays for name mode.
@@ -154,13 +158,17 @@ export function useCollectionScrubber(options: UseCollectionScrubberOptions) {
   // scrubber's own unranked bucket, even though in practice it'll almost
   // always have games in it - most family/local games never get a BGG
   // rank at all.
-  const hasUnknownYear = computed(() => pool.value.some((entry) => entry.game.year_published === null))
+  const hasUnknownYear = computed(() =>
+    pool.value.some((entry) => entry.game.year_published === null),
+  )
   const hasUnrankedGame = computed(() => pool.value.some((entry) => entry.game.bgg_rank === null))
 
   const yearBuckets = computed(() =>
     hasUnknownYear.value ? [...yearDecades.value, YEAR_UNKNOWN] : yearDecades.value,
   )
-  const rankBuckets = computed(() => (hasUnrankedGame.value ? [...RANK_TIERS, RANK_UNRANKED] : RANK_TIERS))
+  const rankBuckets = computed(() =>
+    hasUnrankedGame.value ? [...RANK_TIERS, RANK_UNRANKED] : RANK_TIERS,
+  )
 
   const scrubberBuckets = computed<string[]>(() => {
     if (sortCriterion.value === 'year') return yearBuckets.value
@@ -175,7 +183,11 @@ export function useCollectionScrubber(options: UseCollectionScrubberOptions) {
   }
 
   const availableBuckets = computed(() => {
-    if (sortCriterion.value !== 'name' && sortCriterion.value !== 'year' && sortCriterion.value !== 'rank') {
+    if (
+      sortCriterion.value !== 'name' &&
+      sortCriterion.value !== 'year' &&
+      sortCriterion.value !== 'rank'
+    ) {
       return new Set<string>()
     }
     return new Set(filtered.value.map((entry) => bucketForEntry(entry)))
@@ -189,7 +201,9 @@ export function useCollectionScrubber(options: UseCollectionScrubberOptions) {
 
   const showScrubber = computed(
     () =>
-      (sortCriterion.value === 'name' || sortCriterion.value === 'year' || sortCriterion.value === 'rank') &&
+      (sortCriterion.value === 'name' ||
+        sortCriterion.value === 'year' ||
+        sortCriterion.value === 'rank') &&
       filtered.value.length > 0 &&
       !hidden.value,
   )
@@ -210,7 +224,8 @@ export function useCollectionScrubber(options: UseCollectionScrubberOptions) {
   // happens to sit on screen.
   const displayBuckets = computed(() => {
     if (sortCriterion.value === 'year') {
-      const decades = sortOrder.value === 'asc' ? yearDecades.value : [...yearDecades.value].reverse()
+      const decades =
+        sortOrder.value === 'asc' ? yearDecades.value : [...yearDecades.value].reverse()
       return hasUnknownYear.value ? [...decades, YEAR_UNKNOWN] : decades
     }
 
