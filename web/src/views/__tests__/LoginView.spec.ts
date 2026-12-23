@@ -6,13 +6,14 @@ import LoginView from '@/views/LoginView.vue'
 import { useAuthStore } from '@/stores/auth'
 import { i18n } from '@/i18n'
 
-function makeRouter() {
+function makeRouter(start = '/login') {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/', name: 'dashboard', component: { template: '<div>Dashboard</div>' } },
       { path: '/login', name: 'login', component: LoginView },
       { path: '/register', name: 'register', component: { template: '<div>Register</div>' } },
+      { path: '/friends/:id', name: 'friend', component: { template: '<div>Friend</div>' } },
       {
         path: '/forgot-password',
         name: 'forgot-password',
@@ -20,14 +21,14 @@ function makeRouter() {
       },
     ],
   })
-  router.push('/login')
+  router.push(start)
   return router
 }
 
-async function mountLogin() {
+async function mountLogin(start = '/login') {
   setActivePinia(createPinia())
   const store = useAuthStore()
-  const router = makeRouter()
+  const router = makeRouter(start)
   await router.isReady()
 
   const wrapper = mount(LoginView, { global: { plugins: [router, i18n] } })
@@ -47,6 +48,25 @@ describe('LoginView', () => {
 
     expect(store.login).toHaveBeenCalledWith({ email: 'odei@example.com', password: 'secreto123' })
     expect(router.currentRoute.value.name).toBe('dashboard')
+  })
+
+  it('goes back to the page it was sent from, but never outside the app', async () => {
+    for (const [redirect, expected] of [
+      ['/friends/7', '/friends/7'],
+      ['//evil.example', '/'],
+    ] as const) {
+      const { wrapper, store, router } = await mountLogin(
+        `/login?redirect=${encodeURIComponent(redirect)}`,
+      )
+      vi.spyOn(store, 'login').mockResolvedValue()
+
+      await wrapper.find('#email').setValue('odei@example.com')
+      await wrapper.find('#password').setValue('secreto123')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(router.currentRoute.value.fullPath).toBe(expected)
+    }
   })
 
   it('shows an error message and stays on the page when login fails', async () => {

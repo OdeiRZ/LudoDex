@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import PasswordInput from '@/components/PasswordInput.vue'
 import { useSlowRequestHint } from '@/composables/useSlowRequestHint'
+import { safeRedirect } from '@/lib/safeRedirect'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 const { t } = useI18n()
 const { isSlow, wrap } = useSlowRequestHint()
@@ -23,7 +25,9 @@ async function onSubmit() {
 
   try {
     await wrap(auth.login({ email: email.value, password: password.value }))
-    router.push({ name: 'dashboard' })
+    // Vuelve adonde iba antes de que le pidieran iniciar sesión (ver el guard del router).
+    const redirect = safeRedirect(route.query.redirect)
+    router.push(redirect ?? { name: 'dashboard' })
   } catch {
     error.value = t('auth.login.error')
   } finally {
