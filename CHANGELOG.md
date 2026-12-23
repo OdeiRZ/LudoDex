@@ -7,6 +7,19 @@ proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Auditoría de diciembre
+
+- **Las peticiones al API tienen tiempo máximo.** Axios espera para siempre por defecto: una
+  conexión muerta tras un rato inactiva dejaba un guardado en "Guardando..." sin salida.
+  45 s por defecto (cubre el arranque en frío de Render); las importaciones de CSV y de
+  partidas de BGG, que el servidor puede tardar minutos en atender, 330 s.
+- **Límite diario de traducciones con DeepL.** El límite por minuto dejaba que cualquier
+  cuenta recorriera el catálogo compartido y gastara la cuota mensual de DeepL de todos.
+  Ahora, 100 traducciones nuevas por usuario y día (lo ya traducido no cuenta).
+- La búsqueda de amigos limita el email y el usuario de BGG a 255 caracteres.
+- Dependencias: 43 avisos de seguridad de `composer audit` (Laravel, Symfony, Guzzle,
+  Carbon...) y 2 críticos de `npm audit` (Vite).
+
 ### Revisión y auditoría de noviembre (2.ª parte)
 
 - **`translations:sync` más robusto.** Un 200 de producción sin lista `data` (p. ej.

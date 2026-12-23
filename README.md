@@ -27,7 +27,7 @@ mientras arranca de nuevo; la app lo avisa con un mensaje mientras espera.
 | **Cuenta** | Registro, inicio de sesión (límite por IP y por email), emails sin distinguir mayúsculas, cambio de email con contraseña actual y **borrado de la cuenta** con su contraseña (se borra todo lo suyo: colección, partidas, enlaces, amistades). |
 | **Correo** | Verificación de cuenta y recuperación de contraseña por la API de Gmail, con la pantalla de consentimiento de Google en producción (el token ya no caduca cada semana) y una página pública de [política de privacidad](https://ludodex.pages.dev/privacidad). |
 | **Stack** | Laravel 12 + Sanctum (API) · Vue 3 + Pinia + TypeScript · PostgreSQL en Neon · Render + Cloudflare Pages · español e inglés |
-| **Calidad** | 380 tests de backend (SQLite y, en el CI, PostgreSQL) · 547 de frontend · 6 pruebas end-to-end con Playwright · `npm audit` de producción y `composer audit` a 0 (trabajos aparte en el CI) · CI con comprobación de atribución · Sentry · copia de seguridad semanal cifrada |
+| **Calidad** | 381 tests de backend (SQLite y, en el CI, PostgreSQL) · 549 de frontend · 6 pruebas end-to-end con Playwright · `npm audit` de producción y `composer audit` a 0 (trabajos aparte en el CI) · CI con comprobación de atribución · Sentry · copia de seguridad semanal cifrada |
 
 **Una mejora medida de verdad:** cargar la app hacía **8 peticiones y tardaba
 +3,1 s** en terminar de pintar; con un único `/api/bootstrap` con ETag pasó a
