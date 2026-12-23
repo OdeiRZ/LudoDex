@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { apiClient } from '@/lib/api'
+import { apiClient, LONG_REQUEST_TIMEOUT_MS } from '@/lib/api'
 
 export interface Play {
   id: string
@@ -39,7 +39,8 @@ export interface PlaysStats {
      * there's only one contributing game, so a plain entry with no
      * expansions in the mix doesn't carry a redundant single-row array.
      */
-    breakdown: { game: { id: string; name: string; image_url: string | null }; count: number }[] | null
+    breakdown:
+      { game: { id: string; name: string; image_url: string | null }; count: number }[] | null
   }[]
 }
 
@@ -138,7 +139,12 @@ export const usePlaysStore = defineStore('plays', {
      * which an ordinary reimport can never see no matter how many times
      * it reruns. */
     async importPlays(username: string, full = false): Promise<PlaysImportResult> {
-      const { data } = await apiClient.post('/bgg-plays-imports', { bgg_username: username, full })
+      const { data } = await apiClient.post(
+        '/bgg-plays-imports',
+        { bgg_username: username, full },
+        // El servidor se da hasta 300 s (BggPlaysImportService, set_time_limit).
+        { timeout: LONG_REQUEST_TIMEOUT_MS },
+      )
       return data.data
     },
 

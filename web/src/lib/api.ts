@@ -25,8 +25,18 @@ export function clearStoredToken(): void {
   localStorage.removeItem(TOKEN_STORAGE_KEY)
 }
 
+// Axios no tiene tiempo máximo por defecto: una conexión que se queda muerta
+// sin dar error (p. ej. tras un rato inactiva en el móvil) dejaba un guardado
+// en "Guardando..." para siempre. 45 s cubren el arranque en frío de Render;
+// las importaciones largas (CSV, partidas de BGG) pasan su propio tiempo.
+export const REQUEST_TIMEOUT_MS = 45_000
+
+/** Para las peticiones que el servidor puede tardar minutos en atender. */
+export const LONG_REQUEST_TIMEOUT_MS = 330_000
+
 export const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api',
+  timeout: REQUEST_TIMEOUT_MS,
 })
 
 apiClient.interceptors.request.use((config) => {

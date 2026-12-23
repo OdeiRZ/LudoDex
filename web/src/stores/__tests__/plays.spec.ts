@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { usePlaysStore, type Play } from '@/stores/plays'
-import { apiClient } from '@/lib/api'
+import { apiClient, LONG_REQUEST_TIMEOUT_MS } from '@/lib/api'
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
@@ -111,7 +111,9 @@ describe('usePlaysStore', () => {
 
     resolvers[0]!({ data: { data: [], meta: { current_page: 1, last_page: 1 } } })
     await vi.waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(2))
-    expect(apiClient.get).toHaveBeenLastCalledWith('/plays', { params: { page: 1, search: 'catan' } })
+    expect(apiClient.get).toHaveBeenLastCalledWith('/plays', {
+      params: { page: 1, search: 'catan' },
+    })
 
     resolvers[1]!({ data: { data: [], meta: { current_page: 1, last_page: 1 } } })
     await first
@@ -120,7 +122,10 @@ describe('usePlaysStore', () => {
   it('ignores a second fetchPage call while the first is still in flight', async () => {
     let resolveFirst: (value: unknown) => void = () => {}
     vi.mocked(apiClient.get).mockImplementation(
-      () => new Promise((resolve) => { resolveFirst = resolve }),
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve
+        }),
     )
     const store = usePlaysStore()
 
@@ -160,7 +165,11 @@ describe('usePlaysStore', () => {
     const result = await store.importPlays('odei')
 
     expect(result).toEqual({ imported_count: 42 })
-    expect(apiClient.post).toHaveBeenCalledWith('/bgg-plays-imports', { bgg_username: 'odei', full: false })
+    expect(apiClient.post).toHaveBeenCalledWith(
+      '/bgg-plays-imports',
+      { bgg_username: 'odei', full: false },
+      { timeout: LONG_REQUEST_TIMEOUT_MS },
+    )
     expect(store.entries).toEqual([])
   })
 
@@ -170,7 +179,11 @@ describe('usePlaysStore', () => {
 
     await store.importPlays('odei', true)
 
-    expect(apiClient.post).toHaveBeenCalledWith('/bgg-plays-imports', { bgg_username: 'odei', full: true })
+    expect(apiClient.post).toHaveBeenCalledWith(
+      '/bgg-plays-imports',
+      { bgg_username: 'odei', full: true },
+      { timeout: LONG_REQUEST_TIMEOUT_MS },
+    )
   })
 
   it('fetchStats stores the aggregated result from the backend', async () => {

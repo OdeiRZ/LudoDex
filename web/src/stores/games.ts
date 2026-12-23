@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { apiClient } from '@/lib/api'
+import { apiClient, LONG_REQUEST_TIMEOUT_MS } from '@/lib/api'
 import { takeBootstrap } from '@/lib/bootstrap'
 import { usePlaysStore } from './plays'
 
@@ -243,6 +243,8 @@ export const useGamesStore = defineStore('games', {
 
       const { data } = await apiClient.post('/bgg-imports/csv', form, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        // Síncrono en el servidor: un CSV grande con expansiones tarda más de 45 s.
+        timeout: LONG_REQUEST_TIMEOUT_MS,
       })
       return data.data
     },
