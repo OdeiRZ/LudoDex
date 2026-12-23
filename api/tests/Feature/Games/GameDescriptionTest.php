@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\Controllers\Games\GameDescriptionController;
 use App\Models\Game;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
 
 it('rejects unauthenticated access', function () {
     $game = Game::factory()->create(['description' => 'Some text.']);
@@ -81,4 +83,25 @@ it('serves nulls for a game with no description and 404s an unknown game', funct
     $this->getJson("/api/games/{$game->id}/description")->assertOk()
         ->assertExactJson(['description' => null, 'description_es' => null]);
     $this->getJson('/api/games/no-existe/description')->assertNotFound();
+});
+
+it('caps the new translations a user can ask for in a day, without counting cached ones', function () {
+    $user = actingAsUser();
+    config(['deepl.api_key' => 'fake-key:fx']);
+    Http::fake(fn () => Http::response(['translations' => [['text' => 'Un texto.']]]));
+    RateLimiter::clear('deepl-daily|'.$user->id);
+
+    for ($i = 0; $i < GameDescriptionController::DAILY_TRANSLATIONS; $i++) {
+        RateLimiter::hit('deepl-daily|'.$user->id, 86_400);
+    }
+
+    $translated = Game::factory()->create(['description' => 'Some text.', 'description_es' => 'Ya traducido.']);
+    $this->postJson("/api/games/{$translated->id}/translate-description")
+        ->assertOk()
+        ->assertJson(['description_es' => 'Ya traducido.']);
+
+    $pending = Game::factory()->create(['description' => 'Some text.', 'description_es' => null]);
+    $this->postJson("/api/games/{$pending->id}/translate-description")->assertTooManyRequests();
+    expect($pending->fresh()->description_es)->toBeNull();
+    Http::assertNothingSent();
 });

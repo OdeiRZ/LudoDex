@@ -6,9 +6,19 @@ use App\Http\Controllers\Controller;
 use App\Models\Game;
 use App\Services\DeepLTranslationService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 
 class GameDescriptionController extends Controller
 {
+    /**
+     * Traducciones nuevas (llamadas reales a DeepL) por usuario y día. El límite por
+     * minuto de la ruta no bastaba: cualquier cuenta podía recorrer el catálogo
+     * compartido y gastar la cuota mensual de DeepL (500.000 caracteres en el plan
+     * gratuito) para todos. Lo ya traducido no cuenta.
+     */
+    public const DAILY_TRANSLATIONS = 100;
+
     public function __construct(private readonly DeepLTranslationService $translator) {}
 
     /**
@@ -33,9 +43,13 @@ class GameDescriptionController extends Controller
      * echoes description_es back, same response shape either way so the
      * frontend doesn't need to know which case it got.
      */
-    public function translate(Game $game): JsonResponse
+    public function translate(Request $request, Game $game): JsonResponse
     {
         if ($game->description_es === null && $game->description !== null) {
+            $key = 'deepl-daily|'.$request->user()->getAuthIdentifier();
+            abort_if(RateLimiter::tooManyAttempts($key, self::DAILY_TRANSLATIONS), 429, __('games.translate_daily_limit'));
+            RateLimiter::hit($key, 86_400);
+
             $translated = $this->translator->translateToSpanish($game->description);
 
             if ($translated !== null) {
