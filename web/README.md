@@ -20,7 +20,7 @@ npm run build         # type-check (vue-tsc) + build de producción
 npm run lint          # ESLint (con --fix)
 npm run format         # Prettier
 npm run test:unit      # Vitest
-npm run e2e            # Playwright (prueba de humo de principio a fin)
+npm run e2e            # Playwright (de principio a fin, con axe)
 ```
 
 ### Enlace público de la colección
@@ -45,8 +45,12 @@ válido lleva al login y no a una pantalla rota, que la política de privacidad 
 sin sesión, que un enlace público de colección se ve sin cuenta (con los juegos y el
 nombre del dueño pero sin la lista de deseos) y deja de funcionar al revocarlo, que el
 dueño lo crea desde el Perfil y lo abre alguien sin cuenta, y que navegar entre
-páginas deja un único `<main>` sin romper el CSP (6 pruebas). Los tests unitarios no
-ejercitan el conjunto.
+páginas deja un único `<main>` sin romper el CSP. `e2e/friends.spec.ts` hace que dos
+cuentas se hagan amigas y comparen colecciones, `e2e/csv-import.spec.ts` importa un CSV de
+BGG desde la interfaz y `e2e/accessibility.spec.ts` pasa axe (WCAG 2.1 AA) por las
+pantallas principales en tema claro y oscuro (10 pruebas). Los tests unitarios no
+ejercitan el conjunto. Los juegos de prueba llegan por CSV y el API de los e2e arranca
+sin las claves de BGG ni de DeepL: ninguna prueba llama a servicios externos.
 
 - **Seguridad:** el API arranca con `DB_CONNECTION=sqlite` y su propia base en
   `api/database/e2e.sqlite`, y el `migrate:fresh` usa `--database=sqlite`

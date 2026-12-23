@@ -7,6 +7,39 @@ proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Auditoría de diciembre (2.ª parte)
+
+- **El alta manual con `bgg_id` toma los datos de BGG.** El catálogo es compartido: quien
+  daba de alta primero un `bgg_id` fijaba la ficha que heredaban los demás, así que un alta
+  a mano podía dejar un juego real con nombre o datos inventados para todos. Ahora un
+  `bgg_id` nuevo se consulta a BGG (normalmente ya en caché por "Rellenar desde BGG") y sus
+  datos mandan; un id que BGG no conoce se rechaza, y si BGG no responde el juego se guarda
+  como ficha propia sin `bgg_id`. Cambiar el `bgg_id` al editar hace la misma consulta.
+- **Límites propios para lo que llama a BGG o manda correos:** alta y edición de juegos
+  (30/min), el CSV de BGG con un máximo de 5.000 filas, y el correo de solicitud de amistad
+  como mucho una vez al día por pareja (enviar, cancelar y reenviar en bucle daba unos 360
+  correos por hora a la misma persona).
+- **Contraste del ámbar en los dos temas.** Como texto se quedaba en 3,2:1 en el tema claro y,
+  de fondo con texto blanco encima, en 3,2:1 (claro) y 2,2:1 (oscuro): el botón "Bloquear" y
+  la etiqueta "Lo quiero". Nuevos `--color-accent-text` y `--color-accent-solid`, y la
+  etiqueta ya no hereda la sombra de la portada, que oscurecía su fondo.
+- **Más arreglos de accesibilidad** que encontró axe: el texto del aviso de verificación
+  (4,4:1), el texto de las opciones no elegidas del control segmentado (4,3:1), el asa del
+  índice A-Z (un `aria-label` sin rol) y el nombre accesible del botón de orden, que no
+  incluía su texto visible ("A → Z").
+- **Al iniciar sesión se vuelve a la página pedida** (p. ej. el enlace a un amigo), no a la
+  colección. Solo se sigue `?redirect=` si es una ruta de la propia app.
+- **Las transiciones entre pantallas abortadas ya no llegan a Sentry** (mismo arreglo que en
+  MIRA: con la pestaña en segundo plano el navegador las cancela con un `InvalidStateError`).
+- **Al llegar al límite diario de traducciones**, el modal muestra ese mensaje y no el error
+  genérico.
+- **Nuevas pruebas end-to-end (de 6 a 10):** dos cuentas se hacen amigas y comparan
+  colecciones, una importación de CSV desde la interfaz, y accesibilidad WCAG 2.1 AA con axe
+  en tema claro y oscuro (login, registro, privacidad, colección pública, colección,
+  "¿A qué jugamos?", partidas, importar, perfil, amigos, el detalle de un amigo, añadir y
+  editar juego, la página 404 y el detalle de un juego). El API de los e2e ya no recibe las
+  claves de BGG ni de DeepL del `.env` local.
+
 ### Auditoría de diciembre
 
 - **Las peticiones al API tienen tiempo máximo.** Axios espera para siempre por defecto: una
