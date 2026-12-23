@@ -60,6 +60,59 @@ describe('installViewTransitions', () => {
     await expect(updates[0]).resolves.toBeUndefined()
   })
 
+  it('swallows the rejections of an aborted transition (tab hidden) instead of leaking them', async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', component: Empty },
+        { path: '/picker', component: Empty },
+      ],
+    })
+    const aborted = () => Promise.reject(new Error('InvalidStateError: Document hidden'))
+    const catchSpies = [vi.fn(), vi.fn(), vi.fn()]
+    const rejecting = [aborted(), aborted(), aborted()].map((promise, i) => {
+      const original = promise.catch.bind(promise)
+      promise.catch = ((handler: () => void) => {
+        catchSpies[i]?.()
+        return original(handler)
+      }) as typeof promise.catch
+      return promise
+    })
+    installViewTransitions(router, {
+      startViewTransition: (update) => {
+        void update()
+        return { ready: rejecting[0], finished: rejecting[1], updateCallbackDone: rejecting[2] }
+      },
+      prefersReducedMotion: () => false,
+    })
+
+    await router.push('/')
+    await router.push('/picker')
+
+    catchSpies.forEach((spy) => expect(spy).toHaveBeenCalled())
+  })
+
+  it('does not start a transition while the tab is hidden', async () => {
+    const startViewTransition = vi.fn()
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', component: Empty },
+        { path: '/picker', component: Empty },
+      ],
+    })
+    installViewTransitions(router, {
+      startViewTransition,
+      prefersReducedMotion: () => false,
+      isHidden: () => true,
+    })
+
+    await router.push('/')
+    await router.push('/picker')
+
+    expect(startViewTransition).not.toHaveBeenCalled()
+  })
+
   it('does nothing without the browser API', async () => {
     const router = createRouter({
       history: createMemoryHistory(),

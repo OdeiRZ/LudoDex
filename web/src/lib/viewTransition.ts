@@ -12,11 +12,19 @@ import { START_LOCATION, type Router } from 'vue-router'
 // Sin la API (Firefox antiguo, Safari < 18), con movimiento reducido, en la primera
 // carga o si solo cambia la query, la navegación es normal.
 
-type StartViewTransition = (update: () => Promise<void>) => unknown
+interface ViewTransitionLike {
+  ready?: Promise<unknown>
+  finished?: Promise<unknown>
+  updateCallbackDone?: Promise<unknown>
+}
+
+type StartViewTransition = (update: () => Promise<void>) => ViewTransitionLike | undefined | void
 
 interface Env {
   startViewTransition?: StartViewTransition
   prefersReducedMotion: () => boolean
+  /** Pestaña en segundo plano: el navegador aborta la transición (InvalidStateError). */
+  isHidden?: () => boolean
 }
 
 function browserEnv(): Env {
@@ -27,6 +35,7 @@ function browserEnv(): Env {
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    isHidden: () => typeof document !== 'undefined' && document.hidden,
   }
 }
 
@@ -39,15 +48,34 @@ export function installViewTransitions(router: Router, env: Env = browserEnv()):
   let finish: (() => void) | null = null
 
   router.beforeResolve((to, from) => {
-    if (from === START_LOCATION || to.path === from.path || env.prefersReducedMotion()) return
+    if (
+      from === START_LOCATION ||
+      to.path === from.path ||
+      env.prefersReducedMotion() ||
+      env.isHidden?.()
+    ) {
+      return
+    }
     return new Promise<void>((resolve) => {
-      start(
+      const transition = start(
         () =>
           new Promise<void>((done) => {
             finish = done
             resolve()
           }),
       )
+      // Si la pestaña pasa a segundo plano a mitad (o el navegador la salta) estas promesas
+      // se rechazan con InvalidStateError y, sin atender, Sentry lo veía como error: la
+      // navegación sigue igual, solo se pierde el fundido.
+      if (transition) {
+        for (const promise of [
+          transition.ready,
+          transition.finished,
+          transition.updateCallbackDone,
+        ]) {
+          promise?.catch(() => {})
+        }
+      }
     })
   })
 
