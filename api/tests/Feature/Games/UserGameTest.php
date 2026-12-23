@@ -471,3 +471,13 @@ it('takes the BGG data when an edit changes the bgg_id, and rejects one BGG does
 
     expect($game->fresh())->bgg_id->toBe(13)->name->toBe('Catan');
 });
+
+it('limits manual adds per minute, since a new bgg_id is looked up on BGG', function () {
+    actingAsUser();
+
+    foreach (range(1, 30) as $i) {
+        $this->postJson('/api/games', ['name' => "Juego {$i}", 'status' => 'owned'])->assertCreated();
+    }
+
+    $this->postJson('/api/games', ['name' => 'Uno más', 'status' => 'owned'])->assertTooManyRequests();
+});

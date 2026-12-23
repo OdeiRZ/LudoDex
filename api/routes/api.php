@@ -70,8 +70,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/share-link', [ShareLinkController::class, 'destroy']);
 
     Route::get('/games', [UserGameController::class, 'index']);
-    Route::post('/games', [UserGameController::class, 'store']);
-    Route::put('/games/{userGame}', [UserGameController::class, 'update']);
+    // Un bgg_id nuevo se consulta a BGG (ver UserGameController::store): con límite propio,
+    // como el perfil, para que nadie pueda hacer que BGG bloquee la IP del servidor.
+    // Para altas en bloque está la importación (CSV o por usuario).
+    Route::post('/games', [UserGameController::class, 'store'])->middleware('throttle:30,1,games-store');
+    Route::put('/games/{userGame}', [UserGameController::class, 'update'])->middleware('throttle:30,1,games-update');
     Route::delete('/games/{userGame}', [UserGameController::class, 'destroy']);
     Route::delete('/games', [UserGameController::class, 'clear']);
     Route::get('/games/{game}/description', [GameDescriptionController::class, 'show']);
