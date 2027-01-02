@@ -259,6 +259,10 @@ respecto al guardado, intenta rellenar `avatar_url` desde esa cuenta de BGG
 fallo ahí (sin token, usuario inexistente, BGG caído) nunca bloquea el resto
 del guardado.
 
+`users.locale` guarda el idioma en que se usa la app (se actualiza al entrar y al abrirla), para que
+los correos que provoca otra persona, como una solicitud de amistad, lleguen en el de quien los
+recibe.
+
 ### Enlace público de la colección
 
 Cada usuario puede crear **un** enlace de solo lectura a los juegos que tiene
@@ -459,7 +463,8 @@ juego solo hace falta traducirlo una vez en total, no una vez por usuario).
 Si no hay `description` que traducir, si `DEEPL_API_KEY` no está configurada,
 o si DeepL falla por cualquier motivo (caído, sin cuota, timeout), responde
 `200` igualmente con `description_es: null` en vez de un error — el frontend
-ya sabe mostrar el texto original en inglés en ese caso.
+ya sabe mostrar el texto original en inglés en ese caso. Una petición que no llega a traducir nada
+no gasta una de las traducciones del día.
 
 | Método | Ruta                        | Auth | Descripción                              |
 |--------|-----------------------------|------|-------------------------------------------|
@@ -473,6 +478,13 @@ llamada reintenta la petición a BGG mientras siga `pending`. El frontend hace
 *polling* contra este endpoint cada 3s hasta `completed` o `failed` (~20
 peticiones/minuto en uso normal); el límite de 30/minuto deja margen sobre
 eso mientras sigue acotando un *polling* descontrolado.
+
+Los detalles de cada juego (complejidad, nota, mecánicas…) se piden a `/thing` en bloques de 20. Un
+bloque que falla por límite de peticiones, error 5xx o corte se reintenta tras 2, 5 y 10 s; si aun
+así no llega, los siguientes se piden una sola vez. Cada bloque se guarda en caché al llegar: si la
+importación se corta, la siguiente sigue desde ahí. Los datos de BGG que no caben en su columna
+(más de 32.767 en un número, más de 255 caracteres en un texto) se descartan o se recortan en
+`BggClient`: PostgreSQL rechazaba el lote entero por uno solo.
 
 | Método | Ruta                     | Auth | Descripción                              |
 |--------|--------------------------|------|--------------------------------------------|

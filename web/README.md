@@ -34,6 +34,7 @@ npm run e2e            # Playwright (de principio a fin, con axe)
   lectura: "Colección de <nombre>", buscador, filtro por número de jugadores y
   expansiones ocultas por defecto. No usa ningún store de la app ni los juegos de
   quien mira. Un enlace caducado, revocado o inventado muestra el mismo mensaje.
+  `functions/c/[token].ts` añade `X-Robots-Tag: noindex` a todo lo que cuelga de `/c/`.
 - Detalle del API y de qué datos salen (y cuáles no) en `api/README.md`.
 
 ### Pruebas de principio a fin (`npm run e2e`)
@@ -234,13 +235,16 @@ sin las claves de BGG ni de DeepL: ninguna prueba llama a servicios externos.
   búsqueda. El buscador por nombre de juego filtra en el backend (`GET
   /api/plays?search=`), no en el cliente como Colección/¿A qué jugamos? —
   la lista está paginada, así que un filtro local solo vería la página ya
-  cargada. Encima de la lista, un bloque de estadísticas (`GET
+  cargada. "Apuntar partida" abre `PlayForm.vue` con los juegos de la colección.
+  Encima de la lista, un bloque de estadísticas (`GET
   /api/plays/stats`) con partidas jugadas, juegos distintos, tiempo total
   y un top 3 de más jugados — agregado en el backend sobre todo el
   historial, no derivado de `plays.entries` (que solo tiene las páginas ya
   cargadas); se refresca también tras reimportar.
 - `src/views/PickerView.vue` — selector "¿A qué jugamos?": filtra la
-  colección propia en el cliente por jugadores, duración y modo de juego.
+  colección propia en el cliente por jugadores, duración, modo de juego y
+  complejidad (tramos de BGG: hasta 2, de 2 a 3 y desde 3). "Elige por mí" propone
+  uno al azar de los que pasan los filtros.
   El selector "Jugar con" (solo visible si tienes amigos) amplía el
   conjunto filtrado a la unión con la colección de un amigo — ver
   `friends.ts` más abajo.
