@@ -1,9 +1,21 @@
+# Actualizaciones automáticas de dependencias (una PR por grupo, cada lunes).
+# Las de seguridad llegan aparte y al momento. La CI de cada PR (backend,
+# frontend, e2e) dice si la actualización rompe algo antes de fusionarla.
+#
+# Solo versiones menores y parches, como en PequeDex: los saltos mayores piden
+# una migración propia y se hacen a mano, cuando toque. Las alertas de
+# seguridad no se ven afectadas por esto.
 version: 2
 updates:
   - package-ecosystem: composer
     directory: /api
     schedule:
       interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       composer-minor-patch:
         update-types: [minor, patch]
@@ -12,11 +24,19 @@ updates:
     directory: /web
     schedule:
       interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-minor-patch:
         update-types: [minor, patch]
 
+  # Mantiene al día los SHA de las acciones fijadas en los workflows.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+      day: monday
+    open-pull-requests-limit: 2

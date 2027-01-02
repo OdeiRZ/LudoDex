@@ -122,6 +122,9 @@ jobs:
       - name: Lint (ESLint)
         run: npx eslint .
 
+      - name: Format check (Prettier)
+        run: npx prettier --check src/
+
       - name: Tests (Vitest)
         run: npx vitest run
 
@@ -173,8 +176,9 @@ jobs:
 
   # Prueba de humo de principio a fin: el build de la app contra el API real con
   # una SQLite desechable, en un Chrome de verdad (ver web/playwright.config.ts).
-  # Informativo de momento: NO bloquea el despliegue (no está en `needs` de
-  # deploy) hasta que demuestre ser estable.
+  # Bloquea el despliegue (está en `needs` de deploy), como en PequeDex: ha
+  # demostrado ser estable en main. Si un día resulta inestable, se arregla
+  # la prueba, no se saca de `needs`.
   e2e:
     name: End-to-end (Playwright)
     runs-on: ubuntu-latest
@@ -254,9 +258,22 @@ jobs:
 
   deploy:
     name: Trigger Render deploy
-    needs: [backend, frontend, attribution-guard]
+    needs: [backend, frontend, e2e, attribution-guard]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Call Render deploy hook
-        run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
+        # Render a veces contesta 500 al hook por un fallo suyo, no del código:
+        # se reintenta y, si sigue fallando, se avisa sin poner el CI en rojo
+        # (el código ya pasó todas las pruebas; solo falta desplegar a mano).
+        run: |
+          for attempt in 1 2 3 4; do
+            if curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"; then
+              echo "Render deploy hook OK (intento $attempt)."
+              exit 0
+            fi
+            echo "Intento $attempt fallido; reintentando en $((attempt * 15)) s..."
+            sleep $((attempt * 15))
+          done
+          echo "::warning title=Render no ha desplegado::El deploy hook de Render ha fallado 4 veces. El código está bien; despliega a mano (Manual Deploy > Deploy latest commit)."
+          exit 0
