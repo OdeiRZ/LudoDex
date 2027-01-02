@@ -18,6 +18,7 @@ class StoreBggImportRequest extends FormRequest
     {
         return [
             'bgg_username' => ['required', 'string', 'max:255'],
+            'remove_missing' => ['sometimes', 'boolean'],
         ];
     }
 }

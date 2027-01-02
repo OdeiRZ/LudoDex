@@ -37,7 +37,11 @@ class BggImportController extends Controller
             $import = $request->user()->bggImports()->create([
                 'bgg_username' => $username,
                 'status' => 'pending',
+                'remove_missing' => $request->boolean('remove_missing'),
             ]);
+        } elseif ($request->has('remove_missing')) {
+            // Un reintento sobre la que seguía pendiente manda lo que se acaba de marcar.
+            $import->update(['remove_missing' => $request->boolean('remove_missing')]);
         }
 
         $this->importService->attempt($import);

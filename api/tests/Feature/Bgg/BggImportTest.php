@@ -5,6 +5,7 @@ use App\Models\Category;
 use App\Models\Game;
 use App\Models\Mechanic;
 use App\Models\User;
+use App\Models\UserGame;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Http;
 
@@ -563,4 +564,41 @@ it('resets the transient failure count once BGG answers successfully again', fun
     $this->getJson("/api/bgg-imports/{$import->id}")->assertJsonPath('data.status', 'completed');
 
     expect($import->refresh()->failed_attempts)->toBe(0);
+});
+
+it('removes the games no longer on BGG only when asked to, and never hand-typed ones', function () {
+    $user = actingAsUser();
+    $vendido = Game::factory()->create(['bgg_id' => 822, 'name' => 'Carcassonne']);
+    $aMano = Game::factory()->create(['bgg_id' => null, 'name' => 'Prototipo']);
+    UserGame::factory()->for($user)->for($vendido)->create();
+    UserGame::factory()->for($user)->for($aMano)->create();
+    $deOtro = UserGame::factory()->for($vendido)->create();
+
+    fakeSuccessfulBggImport();
+
+    $this->postJson('/api/bgg-imports', ['bgg_username' => 'someuser'])
+        ->assertCreated()
+        ->assertJsonPath('data.removed_count', null);
+    expect($user->games()->count())->toBe(4);
+
+    $this->postJson('/api/bgg-imports', ['bgg_username' => 'someuser', 'remove_missing' => true])
+        ->assertCreated()
+        ->assertJsonPath('data.removed_count', 1);
+
+    expect($user->games()->with('game')->get()->pluck('game.name')->sort()->values()->all())
+        ->toBe(['Catan', 'Catan: Seafarers', 'Prototipo'])
+        ->and($deOtro->fresh())->not->toBeNull()
+        ->and($vendido->fresh())->not->toBeNull();
+});
+
+it('removes nothing when BGG answers with an empty collection', function () {
+    $user = actingAsUser();
+    UserGame::factory()->for($user)->for(Game::factory()->create(['bgg_id' => 822]))->create();
+    Http::fake(fn () => Http::response('<?xml version="1.0"?><items totalitems="0"></items>'));
+
+    $this->postJson('/api/bgg-imports', ['bgg_username' => 'someuser', 'remove_missing' => true])
+        ->assertCreated()
+        ->assertJsonPath('data.removed_count', 0);
+
+    expect($user->games()->count())->toBe(1);
 });

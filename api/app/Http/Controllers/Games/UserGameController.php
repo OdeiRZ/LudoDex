@@ -25,6 +25,32 @@ class UserGameController extends Controller
         'min_players', 'max_players', 'min_playtime_minutes', 'max_playtime_minutes', 'weight',
     ];
 
+    /**
+     * Cooperativo, competitivo o de campaña según las etiquetas de BGG, como en las
+     * importaciones: la ficha es la que heredan los demás y, sin esto, un alta con "Rellenar
+     * desde BGG" se guardaba sin modo y no salía en ningún filtro. Lo que la persona marque a
+     * mano se respeta.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @param  list<string>  $mechanics
+     * @param  list<string>  $categories
+     * @return array<string, mixed>
+     */
+    private function withInferredMode(array $attributes, array $mechanics, array $categories): array
+    {
+        $marcado = ($attributes['is_cooperative'] ?? false) || ($attributes['is_competitive'] ?? false);
+        $mode = Game::inferModeFromTags($mechanics, $categories);
+
+        if (! $marcado) {
+            $attributes['is_cooperative'] = $mode['is_cooperative'];
+            $attributes['is_competitive'] = $mode['is_competitive'];
+        }
+
+        $attributes['has_campaign'] = ($attributes['has_campaign'] ?? false) || $mode['has_campaign'];
+
+        return $attributes;
+    }
+
     public function __construct(
         private readonly GameTaxonomySyncer $taxonomySyncer,
         private readonly BggClient $bggClient,
@@ -100,6 +126,7 @@ class UserGameController extends Controller
                             }
                             $mechanics = $bggGame['mechanics'] !== [] ? $bggGame['mechanics'] : $mechanics;
                             $categories = $bggGame['categories'] !== [] ? $bggGame['categories'] : $categories;
+                            $attributes = $this->withInferredMode($attributes, $mechanics, $categories);
                         }
 
                         $created = Game::create($attributes);
@@ -172,6 +199,7 @@ class UserGameController extends Controller
                 }
                 $requestedMechanics = $bggGame['mechanics'] !== [] ? $bggGame['mechanics'] : $requestedMechanics;
                 $requestedCategories = $bggGame['categories'] !== [] ? $bggGame['categories'] : $requestedCategories;
+                $gameAttributes = $this->withInferredMode($gameAttributes, $requestedMechanics ?? [], $requestedCategories ?? []);
             }
             $changedGameAttributes = collect($gameAttributes)
                 ->reject(fn ($value, $key) => $this->sameValue($userGame->game->{$key}, $value))

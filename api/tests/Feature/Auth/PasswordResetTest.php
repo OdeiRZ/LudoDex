@@ -221,3 +221,13 @@ it('sends the reset email branded as LudoDex, in English', function () {
         }
     );
 });
+
+it('answers the same when the mail cannot be sent, since only an existing account gets that far', function () {
+    Notification::shouldReceive('send')->andThrow(new RuntimeException('SMTP caído'));
+    User::factory()->create(['email' => 'odei@example.com']);
+
+    $existente = $this->postJson('/api/forgot-password', ['email' => 'odei@example.com'])->assertOk();
+    $inexistente = $this->postJson('/api/forgot-password', ['email' => 'nobody@example.com'])->assertOk();
+
+    expect($existente->json())->toBe($inexistente->json());
+});

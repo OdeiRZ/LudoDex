@@ -526,3 +526,15 @@ it('rejects a file with more rows than any real collection, before touching BGG 
     Http::assertNothingSent();
     expect(Game::count())->toBe(0);
 });
+
+it('accepts a CSV saved by Excel, which starts with a UTF-8 BOM', function () {
+    $user = actingAsUser();
+    $csv = "\xEF\xBB\xBF\"objectname\"".substr(CSV_HEADER, strlen('objectname'))."\n"
+        .implode(',', ['Catan', '13', 'standalone', '1', '0', '', '2.32', ...CSV_EXTRA, '3', '4'])."\n";
+
+    postCsv(UploadedFile::fake()->createWithContent('collection.csv', $csv))
+        ->assertOk()
+        ->assertJsonPath('data.imported_count', 1);
+
+    expect($user->games()->first()->game->name)->toBe('Catan');
+});

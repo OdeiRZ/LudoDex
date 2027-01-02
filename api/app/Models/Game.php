@@ -62,6 +62,42 @@ class Game extends Model
         return $query->whereNotNull('bgg_id')->whereNotNull('description_es');
     }
 
+    /** Lo que se escribe sin acento al buscar. */
+    private const SIN_ACENTO = [
+        'á' => 'a', 'à' => 'a', 'ä' => 'a', 'â' => 'a', 'ã' => 'a', 'å' => 'a',
+        'é' => 'e', 'è' => 'e', 'ë' => 'e', 'ê' => 'e',
+        'í' => 'i', 'ì' => 'i', 'ï' => 'i', 'î' => 'i',
+        'ó' => 'o', 'ò' => 'o', 'ö' => 'o', 'ô' => 'o', 'õ' => 'o',
+        'ú' => 'u', 'ù' => 'u', 'ü' => 'u', 'û' => 'u',
+        'ñ' => 'n', 'ç' => 'c',
+    ];
+
+    /**
+     * Juegos cuyo nombre contiene $texto sin distinguir mayúsculas ni acentos, como los buscadores
+     * de la web ("senor" encuentra "El Señor de los Anillos"). lower() en ambos lados: `like`
+     * distingue mayúsculas en PostgreSQL (producción) pero no en SQLite (pruebas y local). Con
+     * replace() y no con la extensión unaccent, que SQLite no tiene.
+     *
+     * @param  Builder<Game>  $query
+     * @return Builder<Game>
+     */
+    public function scopeNameContains(Builder $query, string $texto): Builder
+    {
+        $columna = 'name';
+
+        foreach (self::SIN_ACENTO as $acentuada => $letra) {
+            // También la mayúscula: el lower() de SQLite solo entiende ASCII.
+            $columna = "replace(replace({$columna}, '{$acentuada}', '{$letra}'), '".mb_strtoupper($acentuada)."', '{$letra}')";
+        }
+
+        $buscado = strtr(mb_strtolower($texto), self::SIN_ACENTO);
+
+        return $query->whereRaw(
+            "lower({$columna}) like ? escape '\\'",
+            ['%'.addcslashes($buscado, '%_\\').'%'],
+        );
+    }
+
     public function mechanics(): BelongsToMany
     {
         return $this->belongsToMany(Mechanic::class);

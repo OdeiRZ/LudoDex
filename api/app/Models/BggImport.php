@@ -18,7 +18,17 @@ class BggImport extends Model
         'imported_count',
         'error_message',
         'failed_attempts',
+        'remove_missing',
+        'removed_count',
     ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return ['remove_missing' => 'boolean'];
+    }
 
     /**
      * @return BelongsTo<User, $this>

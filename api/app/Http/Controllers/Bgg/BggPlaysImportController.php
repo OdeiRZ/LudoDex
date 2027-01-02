@@ -68,6 +68,7 @@ class BggPlaysImportController extends Controller
         return response()->json(['data' => [
             'imported_count' => $result['imported_count'],
             'removed_count' => $result['removed_count'],
+            'complete' => $result['complete'],
         ]]);
     }
 }

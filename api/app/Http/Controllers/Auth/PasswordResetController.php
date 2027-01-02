@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class PasswordResetController extends Controller
 {
@@ -23,10 +24,18 @@ class PasswordResetController extends Controller
      * existe, así que ignorar aquí su estado no cambia el comportamiento
      * real, solo lo que ve quien hace la petición. Mismo arreglo ya
      * aplicado en MIRA_MarketLens.
+     *
+     * Lo mismo si el correo no sale: solo se intenta enviar cuando la cuenta
+     * existe, así que el 500 de un fallo de envío también la delataba. Queda en
+     * el registro de errores.
      */
     public function sendResetLink(ForgotPasswordRequest $request): JsonResponse
     {
-        Password::sendResetLink($request->only('email'));
+        try {
+            Password::sendResetLink($request->only('email'));
+        } catch (Throwable $e) {
+            report($e);
+        }
 
         return response()->json(['message' => __(Password::RESET_LINK_SENT)]);
     }

@@ -53,6 +53,13 @@ class BggCsvImportService
     public function import(UploadedFile $file, User $user): array
     {
         $handle = fopen($file->getRealPath(), 'r');
+
+        // Excel guarda el CSV en UTF-8 con una marca al principio (BOM) que se pegaba al nombre
+        // de la primera columna, y el archivo se rechazaba por "formato inválido".
+        if (fread($handle, 3) !== "\xEF\xBB\xBF") {
+            rewind($handle);
+        }
+
         $header = fgetcsv($handle);
 
         if ($header === false || array_diff(self::REQUIRED_COLUMNS, $header) !== []) {

@@ -6,6 +6,7 @@ use App\Models\Game;
 use App\Models\Play;
 use App\Models\User;
 use App\Services\GameTaxonomySyncer;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -45,7 +46,7 @@ class BggPlaysImportService
      *                      why the incremental fetch alone can't reach an
      *                      old-dated backfilled play no matter how often it
      *                      reruns.
-     * @return array{status: 'ready'|'error', message?: string, imported_count?: int, removed_count?: int}
+     * @return array{status: 'ready'|'error', message?: string, imported_count?: int, removed_count?: int, complete?: bool}
      */
     public function import(string $username, User $user, bool $full = false): array
     {
@@ -60,7 +61,8 @@ class BggPlaysImportService
         // holds regardless of what each environment's default happens to be.
         set_time_limit(300);
 
-        $minDate = $full ? null : $this->incrementalMinDate($user);
+        $cuenta = mb_strtolower(trim($username));
+        $minDate = $full ? null : $this->incrementalMinDate($user, $cuenta);
         $result = $this->client->fetchPlays($username, $minDate);
 
         if ($result['status'] === 'error') {
@@ -75,10 +77,11 @@ class BggPlaysImportService
 
         $details = $missingBggIds !== [] ? $this->client->fetchGameDetails($missingBggIds) : [];
 
-        $cuenta = mb_strtolower(trim($username));
+        $completa = $result['complete'] ?? false;
+        $importadas = 0;
         $eliminadas = 0;
 
-        DB::transaction(function () use ($plays, $missingBggIds, $details, &$gameIdsByBggId, $user, $cuenta, $full, $result, &$eliminadas) {
+        DB::transaction(function () use ($plays, $missingBggIds, $details, &$gameIdsByBggId, $user, $cuenta, $full, $completa, &$importadas, &$eliminadas) {
             if ($missingBggIds !== []) {
                 // Array union (+), not spread ([...$a, ...$b]) - both are
                 // keyed by bgg_id (an int), and spreading an int-keyed array
@@ -87,14 +90,19 @@ class BggPlaysImportService
                 $gameIdsByBggId += $this->createMissingGames($plays, $missingBggIds, $details);
             }
 
-            $this->upsertPlays($plays, $gameIdsByBggId, $user, $cuenta);
+            $importadas = $this->upsertPlays($plays, $gameIdsByBggId, $user, $cuenta);
 
-            if ($full && ($result['complete'] ?? false)) {
+            if ($full && $completa) {
                 $eliminadas = $this->removePlaysGoneFromBgg($plays, $user, $cuenta);
             }
         });
 
-        return ['status' => 'ready', 'imported_count' => count($plays), 'removed_count' => $eliminadas];
+        return [
+            'status' => 'ready',
+            'imported_count' => $importadas,
+            'removed_count' => $eliminadas,
+            'complete' => $completa,
+        ];
     }
 
     /**
@@ -102,11 +110,9 @@ class BggPlaysImportService
      * partidas que se borraron en BGG, que antes se quedaban aquí para siempre contando en las
      * estadísticas.
      *
-     * Solo las de ESTA cuenta de BGG (plays.bgg_username): quien importa dos cuentas no pierde
-     * las de una al reimportar la otra. Las anteriores a esa columna no dicen de quién son; se
-     * dan por suyas si es la cuenta guardada en el perfil y no hay partidas de ninguna otra. Si
-     * BGG no devuelve ni una partida no se borra nada: un historial vacío de golpe es más
-     * probable que sea un nombre equivocado.
+     * Solo las de ESTA cuenta de BGG (ver playsOfAccount): quien importa dos cuentas no pierde
+     * las de una al reimportar la otra. Si BGG no devuelve ni una partida no se borra nada: un
+     * historial vacío de golpe es más probable que sea un nombre equivocado.
      *
      * @param  list<array{bgg_play_id: int}>  $plays
      */
@@ -116,14 +122,8 @@ class BggPlaysImportService
             return 0;
         }
 
-        $sinCuentaSonSuyas = $cuenta === mb_strtolower(trim((string) $user->bgg_username))
-            && $user->plays()->whereNotNull('bgg_username')->where('bgg_username', '!=', $cuenta)->doesntExist();
-
         $enBgg = array_fill_keys(array_column($plays, 'bgg_play_id'), true);
-        $sobrantes = $user->plays()
-            ->where(fn ($query) => $query
-                ->where('bgg_username', $cuenta)
-                ->when($sinCuentaSonSuyas, fn ($q) => $q->orWhereNull('bgg_username')))
+        $sobrantes = $this->playsOfAccount($user, $cuenta)
             ->pluck('bgg_play_id', 'id')
             ->reject(fn (int $bggPlayId) => isset($enBgg[$bggPlayId]))
             ->keys();
@@ -136,18 +136,39 @@ class BggPlaysImportService
     }
 
     /**
-     * Null for a user's first-ever import (nothing stored yet to filter
-     * from - BggClient::fetchPlays() then fetches the full history, same
-     * as before this was added). Otherwise the latest played_at already
-     * stored for this user, minus the overlap window above.
+     * Las partidas guardadas que vienen de esa cuenta de BGG (plays.bgg_username). Las
+     * anteriores a esa columna no dicen de quién son; se dan por suyas si es la cuenta guardada
+     * en el perfil y no hay partidas de ninguna otra. Con $sinPerfilTambien basta con que el
+     * perfil no diga otra: vale para decidir desde cuándo pedir, no para borrar.
+     *
+     * @return HasMany<Play, User>
+     */
+    private function playsOfAccount(User $user, string $cuenta, bool $sinPerfilTambien = false): HasMany
+    {
+        $delPerfil = mb_strtolower(trim((string) $user->bgg_username));
+        $sinCuentaSonSuyas = ($delPerfil === $cuenta || ($sinPerfilTambien && $delPerfil === ''))
+            && $user->plays()->whereNotNull('bgg_username')->where('bgg_username', '!=', $cuenta)->doesntExist();
+
+        return $user->plays()->where(fn ($query) => $query
+            ->where('bgg_username', $cuenta)
+            ->when($sinCuentaSonSuyas, fn ($q) => $q->orWhereNull('bgg_username')));
+    }
+
+    /**
+     * Null for the first-ever import of that BGG account (nothing stored
+     * yet to filter from - BggClient::fetchPlays() then fetches the full
+     * history). Otherwise the latest played_at already stored for it,
+     * minus the overlap window above. Por cuenta y no por usuario: con las
+     * partidas de una cuenta ya importadas, la segunda solo traía la última
+     * semana de su historial.
      *
      * Las fechas futuras no cuentan: BGG las admite, y una sola partida apuntada
      * por error en 2030 hacía que todas las importaciones siguientes pidieran
      * solo de 2030 en adelante, sin traer nunca nada nuevo.
      */
-    private function incrementalMinDate(User $user): ?string
+    private function incrementalMinDate(User $user, string $cuenta): ?string
     {
-        $latestPlayedAt = $user->plays()
+        $latestPlayedAt = $this->playsOfAccount($user, $cuenta, sinPerfilTambien: true)
             ->where('played_at', '<', Carbon::tomorrow()->addDay()->toDateString())
             ->max('played_at');
 
@@ -237,6 +258,10 @@ class BggPlaysImportService
         return $gameIdsByBggId;
     }
 
+    private const SMALLINT_MAX = 32767;
+
+    private const UPSERT_CHUNK = 1000;
+
     /**
      * One batched upsert for every play instead of an updateOrCreate() per
      * play - a real play history is easily thousands of rows, and this app
@@ -245,12 +270,9 @@ class BggPlaysImportService
      *
      * @param  list<array{bgg_play_id: int, bgg_id: int, played_at: string, quantity: int, duration_minutes: ?int}>  $plays
      * @param  array<int, string>  $gameIdsByBggId
+     * @return int las partidas guardadas (sin repetidas ni las de fecha inválida)
      */
-    private const SMALLINT_MAX = 32767;
-
-    private const UPSERT_CHUNK = 1000;
-
-    private function upsertPlays(array $plays, array $gameIdsByBggId, User $user, string $cuenta): void
+    private function upsertPlays(array $plays, array $gameIdsByBggId, User $user, string $cuenta): int
     {
         $now = Carbon::now();
 
@@ -291,5 +313,7 @@ class BggPlaysImportService
                 'game_id', 'bgg_username', 'played_at', 'quantity', 'duration_minutes', 'updated_at',
             ]);
         }
+
+        return count($unicas);
     }
 }

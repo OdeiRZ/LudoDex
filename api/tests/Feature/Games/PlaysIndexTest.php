@@ -103,6 +103,21 @@ it('filters by the played game\'s own name via ?search=, case-insensitively', fu
     expect($names)->toContain('Catan')->toContain('Catan: Seafarers')->not->toContain('7 Wonders');
 });
 
+it('ignores accents in ?search=, both in the name and in what is typed', function () {
+    $user = actingAsUser();
+    foreach (['El Señor de los Anillos', 'ÁGORA', 'Catan'] as $name) {
+        Play::factory()->for($user)->for(Game::factory()->create(['name' => $name]))->create();
+    }
+
+    $buscar = fn (string $texto) => collect($this->getJson('/api/plays?search='.urlencode($texto))->assertOk()->json('data'))
+        ->pluck('game.name')->all();
+
+    expect($buscar('senor'))->toBe(['El Señor de los Anillos'])
+        ->and($buscar('SEÑOR'))->toBe(['El Señor de los Anillos'])
+        ->and($buscar('agora'))->toBe(['ÁGORA'])
+        ->and($buscar('cátan'))->toBe(['Catan']);
+});
+
 it('returns no plays when the search does not match any played game', function () {
     $user = actingAsUser();
     $game = Game::factory()->create(['name' => 'Catan', 'bgg_id' => 13]);

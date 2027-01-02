@@ -21,6 +21,7 @@ class BggImportResource extends JsonResource
             'bgg_username' => $this->bgg_username,
             'status' => $this->status,
             'imported_count' => $this->imported_count,
+            'removed_count' => $this->removed_count,
             'error_message' => $this->error_message,
         ];
     }

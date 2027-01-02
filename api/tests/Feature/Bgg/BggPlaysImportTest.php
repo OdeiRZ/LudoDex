@@ -2,6 +2,7 @@
 
 use App\Models\Game;
 use App\Models\Play;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -351,6 +352,78 @@ it('removes nothing on an ordinary reimport nor when BGG returns no plays at all
 
     postPlaysImport('odei')->assertOk()->assertJsonPath('data.removed_count', 0);
     postPlaysImport('odei', full: true)->assertOk()->assertJsonPath('data.removed_count', 0);
+
+    expect($user->plays()->count())->toBe(1);
+});
+
+/**
+ * Un historial de 250 partidas en tres páginas; las de $cortadas llegan vacías.
+ *
+ * @param  list<int>  $cortadas
+ */
+function fakeHistoryOf250(array $cortadas = []): void
+{
+    Http::fake(function (ClientRequest $request) use ($cortadas) {
+        parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+        $page = (int) $query['page'];
+        $ids = in_array($page, $cortadas, true) ? [] : array_slice(range(1, 250), ($page - 1) * 100, 100);
+        $rows = implode('', array_map(fn (int $id) => playXmlRow($id, 13, 'Catan', '2026-01-01'), $ids));
+
+        return Http::response('<?xml version="1.0" encoding="utf-8"?><plays total="250" page="'.$page.'">'.$rows.'</plays>');
+    });
+}
+
+it('deletes nothing on a full reimport when BGG returns an empty page halfway through', function () {
+    $user = actingAsUser();
+    Game::factory()->create(['bgg_id' => 13]);
+
+    fakeHistoryOf250();
+    postPlaysImport('odei', full: true)->assertOk()
+        ->assertJsonPath('data.imported_count', 250)
+        ->assertJsonPath('data.complete', true);
+
+    Http::swap(new HttpFactory);
+    fakeHistoryOf250(cortadas: [2]);
+    postPlaysImport('odei', full: true)->assertOk()
+        // Sigue con la página 3 en vez de quedarse en la vacía.
+        ->assertJsonPath('data.imported_count', 150)
+        ->assertJsonPath('data.removed_count', 0)
+        ->assertJsonPath('data.complete', false);
+
+    expect($user->plays()->count())->toBe(250);
+});
+
+it('gives up after two empty pages in a row, without deleting anything', function () {
+    $user = actingAsUser();
+    $game = Game::factory()->create(['bgg_id' => 13]);
+    Play::factory()->for($user)->for($game)->create(['bgg_play_id' => 999, 'bgg_username' => 'odei']);
+
+    fakeHistoryOf250(cortadas: [1, 2, 3]);
+    postPlaysImport('odei', full: true)->assertOk()->assertJsonPath('data.removed_count', 0);
+
+    Http::assertSentCount(2);
+    expect($user->plays()->count())->toBe(1);
+});
+
+it('fetches the whole history of a second BGG account, not just its last week', function () {
+    $user = actingAsUser();
+    $game = Game::factory()->create(['bgg_id' => 13]);
+    Play::factory()->for($user)->for($game)->create(['bgg_play_id' => 1, 'bgg_username' => 'odei', 'played_at' => '2026-02-10']);
+
+    fakePlaysOf('otra', playXmlRow(2, 13, 'Catan', '2020-05-01'));
+    postPlaysImport('otra')->assertOk();
+    Http::assertSent(fn (ClientRequest $request) => ! str_contains($request->url(), 'mindate'));
+
+    postPlaysImport('odei')->assertOk();
+    Http::assertSent(fn (ClientRequest $request) => str_contains($request->url(), 'mindate=2026-02-03'));
+});
+
+it('does not count as imported a play whose date is not a real one', function () {
+    $user = actingAsUser();
+    Game::factory()->create(['bgg_id' => 13]);
+
+    fakePlaysOf('odei', playXmlRow(1, 13, 'Catan', '2026-02-12').playXmlRow(2, 13, 'Catan', '0000-00-00'));
+    postPlaysImport('odei')->assertOk()->assertJsonPath('data.imported_count', 1);
 
     expect($user->plays()->count())->toBe(1);
 });

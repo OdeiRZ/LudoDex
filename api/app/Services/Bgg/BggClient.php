@@ -2,6 +2,7 @@
 
 namespace App\Services\Bgg;
 
+use App\Models\Game;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -155,6 +156,11 @@ class BggClient
         }
 
         $plays = [];
+        // El total que anuncia BGG (el mayor visto: puede cambiar si se registra o borra una
+        // partida a media descarga) y las partidas distintas recibidas de verdad.
+        $total = null;
+        $seenIds = [];
+        $emptyPages = 0;
 
         // Starts at 1s, doubled (capped at 10s) every time a page actually
         // gets rate-limited - not just a fixed guess. Reproduced directly
@@ -205,7 +211,13 @@ class BggClient
                 return ['status' => 'error', 'message' => $message, 'transient' => false];
             }
 
+            if (isset($xml['total'])) {
+                $total = max($total ?? 0, (int) $xml['total']);
+            }
+
             foreach ($xml->play as $play) {
+                $seenIds[(int) $play['id']] = true;
+
                 if (! isset($play->item)) {
                     continue;
                 }
@@ -220,8 +232,20 @@ class BggClient
                 ];
             }
 
-            if ($xml->play->count() < 100) {
-                return ['status' => 'ready', 'plays' => $plays, 'complete' => true];
+            // Una página corta solo es la última si BGG no anuncia más: a veces devuelve una vacía
+            // o cortada a mitad del historial, y darla por el final hacía que la importación
+            // completa borrase todas las partidas que venían detrás. Se sigue con la siguiente;
+            // dos vacías seguidas ya no son un tropiezo.
+            $count = $xml->play->count();
+            $emptyPages = $count === 0 ? $emptyPages + 1 : 0;
+
+            if (($count < 100 && $page * 100 >= ($total ?? 0)) || $emptyPages >= 2) {
+                return [
+                    'status' => 'ready',
+                    'plays' => $plays,
+                    // Solo está completo si han llegado tantas partidas distintas como decía BGG.
+                    'complete' => $total !== null && count($seenIds) >= $total,
+                ];
             }
         }
 
@@ -607,7 +631,7 @@ class BggClient
 
     /**
      * @param  array{name: string, image_url: ?string, description: ?string, mechanics: list<string>, categories: list<string>, weight: ?float, base_game_bgg_ids: list<int>, year_published: ?int, min_age: ?string, bgg_rank: ?int, rating: ?float, min_players: ?int, max_players: ?int, min_playtime_minutes: ?int, max_playtime_minutes: ?int}  $detail
-     * @return array{bgg_id: int, name: string, image_url: ?string, description: ?string, year_published: ?int, min_age: ?string, bgg_rank: ?int, rating: ?float, min_players: ?int, max_players: ?int, min_playtime_minutes: ?int, max_playtime_minutes: ?int, weight: ?float, mechanics: list<string>, categories: list<string>}
+     * @return array{bgg_id: int, name: string, image_url: ?string, description: ?string, year_published: ?int, min_age: ?string, bgg_rank: ?int, rating: ?float, min_players: ?int, max_players: ?int, min_playtime_minutes: ?int, max_playtime_minutes: ?int, weight: ?float, mechanics: list<string>, categories: list<string>, is_cooperative: bool, is_competitive: bool, has_campaign: bool}
      */
     private function buildLookupResult(int $bggId, array $detail): array
     {
@@ -627,6 +651,7 @@ class BggClient
             'weight' => $detail['weight'],
             'mechanics' => $detail['mechanics'],
             'categories' => $detail['categories'],
+            ...Game::inferModeFromTags($detail['mechanics'], $detail['categories']),
         ];
     }
 

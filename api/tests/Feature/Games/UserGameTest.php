@@ -433,6 +433,21 @@ it('fills a manually added bgg_id from BGG, not from what was typed, since the c
         ->and($game->mechanics->pluck('name')->all())->toBe(['Trading']);
 });
 
+it('works out the mode of a manually added BGG game from its tags, unless the person chose one', function () {
+    Http::fake(fn () => Http::response(str_replace('value="Trading"', 'value="Cooperative Game"', catanThing())));
+    actingAsUser();
+    $sinModo = ['name' => 'Catan', 'bgg_id' => 13, 'is_cooperative' => false, 'is_competitive' => false, 'has_campaign' => false, 'status' => 'owned'];
+
+    $this->postJson('/api/games', $sinModo)->assertCreated()
+        ->assertJsonPath('data.game.is_cooperative', true)
+        ->assertJsonPath('data.game.is_competitive', true);
+
+    Game::query()->delete();
+    $this->postJson('/api/games', [...$sinModo, 'is_cooperative' => true])->assertCreated()
+        ->assertJsonPath('data.game.is_cooperative', true)
+        ->assertJsonPath('data.game.is_competitive', false);
+});
+
 it('rejects a manually added bgg_id that does not exist on BGG', function () {
     Http::fake(fn () => Http::response('<?xml version="1.0"?><items></items>'));
     actingAsUser();

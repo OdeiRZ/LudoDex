@@ -84,8 +84,42 @@ class BggImportService
             $this->linkExpansions($items, $details, $gamesByBggId);
             $this->syncUserCollection($import, $items, $gamesByBggId);
 
-            $import->update(['status' => 'completed', 'imported_count' => count($items)]);
+            $import->update([
+                'status' => 'completed',
+                'imported_count' => count($items),
+                'removed_count' => $import->remove_missing ? $this->removeGamesGoneFromBgg($import, $items) : null,
+            ]);
         });
+    }
+
+    /**
+     * Solo si la persona lo ha pedido: quita de su colección los juegos que ya no están en la de
+     * BGG (vendidos, o fuera de la lista de deseos). Los apuntados a mano sin ficha de BGG se
+     * quedan, y la ficha del catálogo y las partidas no se tocan. Si BGG no devuelve ningún
+     * juego no se quita nada: es más probable un nombre equivocado que una colección vacía.
+     *
+     * @param  list<array<string, mixed>>  $items
+     */
+    private function removeGamesGoneFromBgg(BggImport $import, array $items): int
+    {
+        if ($items === []) {
+            return 0;
+        }
+
+        $enBgg = array_fill_keys(array_column($items, 'bgg_id'), true);
+        $sobrantes = UserGame::query()
+            ->where('user_id', $import->user_id)
+            ->join('games', 'games.id', '=', 'user_games.game_id')
+            ->whereNotNull('games.bgg_id')
+            ->pluck('games.bgg_id', 'user_games.id')
+            ->reject(fn (int $bggId) => isset($enBgg[$bggId]))
+            ->keys();
+
+        foreach ($sobrantes->chunk(self::UPSERT_CHUNK) as $lote) {
+            UserGame::whereIn('id', $lote->all())->delete();
+        }
+
+        return $sobrantes->count();
     }
 
     /**
