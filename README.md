@@ -22,12 +22,13 @@ mientras arranca de nuevo; la app lo avisa con un mensaje mientras espera.
 | | |
 |---|---|
 | **Qué resuelve** | Saber qué juegos tienes y elegir a cuál jugar según cuántos sois, cuánto tiempo hay y qué os apetece; con la colección importable desde BoardGameGeek. |
+| **Partidas** | Importadas de BGG o apuntadas a mano, con estadísticas y orden de la colección por lo más (o menos) jugado. |
 | **Social** | Amigos, comparar colecciones y ver las partidas de los demás. |
 | **Compartir** | Un enlace público de solo lectura a tu colección (`/c/<token>`), sin cuenta para quien lo abre: muestra tu nombre y lo que tienes, nunca la lista de deseos, tus partidas ni tu correo. Caduca a los 7 días por defecto (o 30, 90, nunca), un solo enlace por usuario, regenerable o revocable al instante. El token solo se guarda como hash (sha256) y por eso solo se muestra al crear o regenerar el enlace. |
-| **Cuenta** | Registro, inicio de sesión (límite por IP y por email), emails sin distinguir mayúsculas, cambio de email con contraseña actual y **borrado de la cuenta** con su contraseña (se borra todo lo suyo: colección, partidas, enlaces, amistades). |
+| **Cuenta** | Registro, inicio de sesión (límite por IP y por email), emails sin distinguir mayúsculas, cambio de email con contraseña actual, sesiones abiertas por dispositivo, **descarga de todos tus datos** y **borrado de la cuenta** con su contraseña (se borra todo lo suyo: colección, partidas, enlaces, amistades). |
 | **Correo** | Verificación de cuenta y recuperación de contraseña por la API de Gmail, con la pantalla de consentimiento de Google en producción (el token ya no caduca cada semana) y una página pública de [política de privacidad](https://ludodex.pages.dev/privacidad). |
 | **Stack** | Laravel 12 + Sanctum (API) · Vue 3 + Pinia + TypeScript · PostgreSQL en Neon · Render + Cloudflare Pages · español e inglés |
-| **Calidad** | 413 tests de backend (SQLite y, en el CI, PostgreSQL) · 580 de frontend · 10 pruebas end-to-end con Playwright, accesibilidad WCAG 2.1 AA con axe incluida · `npm audit` de producción y `composer audit` a 0 (trabajos aparte en el CI) · CI con comprobación de atribución · Sentry · copia de seguridad semanal cifrada |
+| **Calidad** | 456 tests de backend (SQLite y, en el CI, PostgreSQL) · 667 de frontend · 13 pruebas end-to-end con Playwright, accesibilidad WCAG 2.1 AA con axe incluida · `npm audit` de producción y `composer audit` a 0 (trabajos aparte en el CI) · CI con comprobación de atribución · Sentry · copia de seguridad semanal cifrada |
 
 **Una mejora medida de verdad:** cargar la app hacía **8 peticiones y tardaba
 +3,1 s** en terminar de pintar; con un único `/api/bootstrap` con ETag pasó a

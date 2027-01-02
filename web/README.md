@@ -48,7 +48,9 @@ dueño lo crea desde el Perfil y lo abre alguien sin cuenta, y que navegar entre
 páginas deja un único `<main>` sin romper el CSP. `e2e/friends.spec.ts` hace que dos
 cuentas se hagan amigas y comparen colecciones, `e2e/csv-import.spec.ts` importa un CSV de
 BGG desde la interfaz y `e2e/accessibility.spec.ts` pasa axe (WCAG 2.1 AA) por las
-pantallas principales en tema claro y oscuro (10 pruebas). Los tests unitarios no
+pantallas principales en tema claro y oscuro. `e2e/plays.spec.ts` apunta, corrige y borra una
+partida, y cierra sesiones y descarga los datos desde el perfil; `e2e/layout.spec.ts` recorre las
+pantallas de 320 a 1280 px y falla si alguna se desborda a lo ancho (13 pruebas). Los tests unitarios no
 ejercitan el conjunto. Los juegos de prueba llegan por CSV y el API de los e2e arranca
 sin las claves de BGG ni de DeepL: ninguna prueba llama a servicios externos.
 
@@ -73,14 +75,24 @@ sin las claves de BGG ni de DeepL: ninguna prueba llama a servicios externos.
   violación.
 - **`public/_headers`** (Cloudflare Pages) para lo que un `<meta>` no puede poner:
   `X-Frame-Options: DENY` y `frame-ancestors 'none'` (nadie puede incrustar la app),
-  `Permissions-Policy` sin cámara, micrófono, ubicación ni pagos, y `/assets/*` con
+  `Cross-Origin-Opener-Policy: same-origin`, `Permissions-Policy` sin cámara, micrófono, ubicación ni pagos, y `/assets/*` con
   `Cache-Control: max-age=31536000, immutable` (llevan hash en el nombre; antes se
   revalidaban en cada visita).
 - `vite.config.ts` exporta una función (necesita el modo para leer `VITE_API_URL`):
   `vitest.config.ts` la resuelve antes de fusionarla.
 
-### Accesibilidad: contraste e idioma
+### Accesibilidad: teclado, contraste e idioma
 
+- **Cada página se anuncia.** El título sale de `meta.titleKey` de la ruta (`usePageTitle()` lo
+  cambia en las que dependen de un dato, como la ficha de un amigo) y, tras navegar, `App.vue`
+  lleva el foco al `h1`. El primer tabulador ofrece "Saltar al contenido".
+- **`components/TabList.vue`** (Importar y ficha de un amigo) y **`TagInput.vue`** se manejan con
+  las flechas, Inicio, Fin, Intro y Escape.
+- **Botones repetidos** en una lista: su nombre incluye el juego o la persona
+  (`common.actionFor`, "Editar: Catan").
+- **Formularios que sustituyen al botón que los abre** (`PlayForm.vue`): cogen el foco al abrirse y
+  lo devuelven al cerrarse. El botón se oculta con `v-show`, no con `v-if`, para que siga ahí.
+- Para texto en el color principal, `--color-primary-hover`: `--color-primary` no llega a 4,5:1.
 - El texto claro sobre el verde principal (botones, chips activos, iniciales del
   avatar, burbuja del scrubber) usa `--color-primary-solid` (5,23:1; antes 3,58:1, por
   debajo del mínimo de 4,5:1). Enlaces, gráficas y bordes siguen con
@@ -173,8 +185,23 @@ sin las claves de BGG ni de DeepL: ninguna prueba llama a servicios externos.
   Partidas y las partidas de un amigo, sin que ninguno de ellos tenga que
   cambiar nada.
 - `src/components/TagInput.vue` — selector de mecánicas/categorías como
-  "tags", con autocompletado (`<datalist>`) contra el catálogo existente y
+  "tags", con autocompletado (lista propia, `role="listbox"`) contra el catálogo existente y
   alta de nuevas sobre la marcha.
+- `src/components/PlayForm.vue` — apuntar o corregir una partida a mano; lo usan la ficha del juego y
+  Partidas. Las importadas de BGG no se editan aquí (`is_manual`).
+- `src/components/PlayMonths.vue` / `TopPlayed.vue` + `src/composables/useCountUp.ts` — la lista por
+  meses y las estadísticas, compartidas entre Partidas y la ficha de un amigo.
+- `src/components/GameThumb.vue` — portada pequeña de una lista: la miniatura de BGG, si no la
+  original y, si no, el icono de la app.
+- `src/lib/gameSort.ts` + `src/composables/useGameSort.ts` — orden de la colección y del selector:
+  los juegos sin el dato van al final en los dos sentidos. Los nombres se comparan con
+  `compareNames()`, que ordena los números como números.
+- `src/stores/listFilters.ts` — filtros y orden de la colección y del selector; viven mientras la
+  app está abierta y se borran al cerrar sesión.
+- `src/components/SessionsCard.vue` / `ExportDataCard.vue` — tarjetas del perfil: dispositivos con la
+  sesión abierta (el nombre sale de `src/lib/deviceName.ts`) y descarga de datos.
+- `src/lib/storage.ts` — `localStorage` con respaldo en memoria. Con el almacenamiento bloqueado, el
+  navegador lanza una excepción solo por leerlo: nadie debe usar `localStorage` directamente.
 - `src/views/DashboardView.vue` / `AddGameView.vue` — listado de la colección
   y formulario de alta manual.
 - `src/composables/useCollectionScrubber.ts` / `src/assets/scrubber.css`

@@ -237,6 +237,10 @@ La suite usa Pest y `RefreshDatabase` (SQLite en memoria durante los tests).
 | GET    | `/api/games/{game}/description` | Sí | Sinopsis de BGG de un juego y su traducción (la usa el modal de detalle; las listas no la llevan) |
 | PUT    | `/api/user`     | Sí   | Actualiza nombre/email/usuario de BGG (cambiar el email exige `current_password`) |
 | PUT    | `/api/user/password` | Sí | Cambia la contraseña (exige `current_password`; limitado a 6/minuto) |
+| GET    | `/api/user/export` | Sí | Todo lo que se guarda de la cuenta, en JSON (limitado a 6/minuto) |
+| GET    | `/api/user/sessions` | Sí | Sesiones abiertas: dispositivo, último uso y cuál es la actual |
+| DELETE | `/api/user/sessions/{id}` | Sí | Cierra una sesión; `404` si no es propia |
+| DELETE | `/api/user/sessions` | Sí | Cierra todas menos la que hace la petición |
 | POST   | `/api/forgot-password` | No | Envía el email de recuperación de contraseña (limitado a 6/minuto) |
 | POST   | `/api/reset-password` | No | Cambia la contraseña dado un `token` y `email` válidos (limitado a 6/minuto) |
 | GET    | `/api/email/verify/{id}/{hash}` | No (URL firmada) | Confirma el email y redirige a `{frontend}/verify-email?ok=0/1` — ver "Verificación de email" más abajo |
@@ -248,7 +252,7 @@ La suite usa Pest y `RefreshDatabase` (SQLite en memoria durante los tests).
 | GET    | `/api/public/collections/{token}/preview` | No | Solo `owner_name` y `games_count`, para la vista previa en chats; no cuenta como visita (60/minuto por IP) |
 
 `register` y `login` piden un campo `device_name` (etiqueta libre para el
-token, pensada para una futura pantalla de "sesiones activas"). `PUT
+token: es el nombre con que aparece en `GET /api/user/sessions`). `PUT
 /api/user` acepta un `bgg_username` opcional: si se envía y ha cambiado
 respecto al guardado, intenta rellenar `avatar_url` desde esa cuenta de BGG
 (`App\Services\Bgg\BggClient::fetchUserAvatar`) de forma *best-effort* — un
@@ -309,9 +313,11 @@ sin cuerpo y sin construir ni transferir la colección. Qué cambia la huella
 (todo ello cubierto por tests): alta, baja, estado o edición de un juego,
 **solo** sus mecánicas/categorías (el sincronizador "toca" el juego), filas de
 pivote añadidas en bloque por la importación de BGG, el perfil del usuario, el
-catálogo de mecánicas o categorías, y amigos, solicitudes, bloqueos o el nombre
+catálogo de mecánicas o categorías, las partidas, y amigos, solicitudes, bloqueos o el nombre
 de un amigo. La actividad ajena no la cambia. `FORMAT_VERSION` invalida las
-huellas guardadas si cambia la forma de la respuesta.
+huellas guardadas si cambia la forma de la respuesta. Las fechas solo llegan al segundo:
+si lo último se cambió hace menos de 2 s, la huella es de un solo uso, para que otro cambio en
+ese mismo segundo no quede oculto.
 
 `config/cors.php` expone `ETag` (sin eso el navegador no deja leerlo desde otro
 dominio) y fija `max_age` en 2 h: con `0`, el navegador repetía la petición
@@ -481,6 +487,7 @@ enlace expansión → juego base que sí trae la API XML.
 
 | Método | Ruta                              | Auth | Descripción                       |
 |--------|-----------------------------------|------|------------------------------------|
+| GET    | `/api/bgg-lookup/search?query=`  | Sí   | Hasta 20 juegos de BGG cuyo nombre contiene lo escrito (limitado a 20/minuto) |
 | GET    | `/api/bgg-lookup/games/{bggId}`   | Sí   | Consulta un juego por su id de BGG (limitado a 12/minuto) |
 
 A diferencia de `/api/bgg-imports`, esta consulta es síncrona: BGG's
@@ -494,7 +501,21 @@ respuesta).
 |--------|---------------------------|------|--------------------------------------------|
 | GET    | `/api/plays`              | Sí   | Lista el historial de partidas del usuario, paginado (20/página), más reciente primero |
 | GET    | `/api/plays/stats`        | Sí   | Estadísticas agregadas sobre todo el historial: partidas jugadas, juegos distintos, tiempo total y top 3 de más jugados |
+| POST   | `/api/plays`              | Sí   | Apunta una partida: `game_id`, `played_at` (`Y-m-d`) y, si se quiere, `quantity` y `duration_minutes` (60 escrituras/minuto) |
+| PUT    | `/api/plays/{play}`       | Sí   | Corrige una partida apuntada a mano; `403` si viene de BGG |
+| DELETE | `/api/plays/{play}`       | Sí   | Borra una partida apuntada a mano; `403` si viene de BGG |
 | POST   | `/api/bgg-plays-imports`  | Sí   | Importa el historial de partidas desde BGG (limitado a 6/minuto) |
+
+Una partida **apuntada a mano** no tiene `bgg_play_id` (`is_manual: true`). La importación solo mira
+y borra las que sí lo tienen, así que nunca toca las manuales.
+
+Cada juego de `GET /api/games` lleva `plays_count` y `last_played_at`
+(`App\Services\Games\PlayTotals`, una sola consulta). Las partidas de una expansión cuentan también
+para su juego base, como en las estadísticas.
+
+`thumbnail_url` es la portada pequeña que da BGG; `image_url`, la original (unos 630 KB de media). La
+dirección de la pequeña va firmada y no se puede deducir de la otra, así que se guarda al importar.
+Cambiar la portada a mano la borra.
 
 `GET /api/plays` acepta `?search=` para filtrar por el nombre del juego
 jugado (sin distinguir mayúsculas ni acentos, resuelto en el propio backend ya que la

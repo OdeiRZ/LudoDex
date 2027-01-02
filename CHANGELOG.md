@@ -7,6 +7,55 @@ proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Mejoras de enero de 2027
+
+**Nuevo**
+
+- **Apuntar partidas a mano**, desde la ficha del juego o desde Partidas, con fecha, veces y
+  duración. Solo esas se pueden corregir o borrar: las importadas mandan en BGG, y una
+  reimportación nunca toca las apuntadas aquí.
+- **Cuánto se ha jugado cada juego**: la colección y el selector ordenan por número de partidas o
+  por la última, y la colección filtra por estado y por los que siguen sin estrenar.
+- **Buscar en BGG por nombre** al añadir un juego; antes había que conocer su número.
+- **La ficha enseña todos los datos**: jugadores, duración, edad, complejidad, nota, puesto en BGG,
+  partidas, categorías, mecánicas y el enlace a BGG.
+- **Selector**: filtro por complejidad, botón "elige por mí" y otro para quitar los filtros. Estos
+  se conservan al cambiar de página.
+- **Sesiones abiertas** en el perfil: qué dispositivos hay dentro y cerrar uno o todos los demás.
+- **Descargar tus datos** en CSV (colección) o JSON (todo lo que se guarda).
+- **Ficha de un amigo** con las mismas estadísticas que las partidas propias.
+- **Vista previa** al compartir la dirección de la app, y accesos directos en el icono instalado.
+
+**Corregido**
+
+- **Un solo dato absurdo en BGG** (una ficha con 60.000 minutos, un nombre larguísimo) tumbaba la
+  importación entera en PostgreSQL. Ahora se descarta ese dato.
+- **Los juegos no se quedan sin detalles si BGG limita las peticiones**: cada bloque se reintenta, y
+  una importación cortada sigue por donde iba.
+- **Añadir el mismo juego dos veces a la vez** daba un error 500; dos cambios en el mismo segundo
+  podían no verse hasta el siguiente; una traducción fallida gastaba una de las del día.
+- **Los avisos de amistad llegan en el idioma de quien los recibe**, no en el de quien los envía.
+- La app funciona con el almacenamiento del navegador bloqueado (antes, pantalla en blanco), y los
+  errores dicen si lo que falla es la conexión.
+
+**Rendimiento**
+
+- **Las listas de partidas usan la portada pequeña de BGG**: la original pesa unos 630 KB de media
+  (hasta 3,2 MB) para verse a 56 px. Las fichas que ya había la reciben en la siguiente importación.
+
+**Accesibilidad**
+
+- Cada página tiene su título y, al navegar, el lector de pantalla la anuncia; enlace para saltar al
+  contenido; pestañas y sugerencias de etiquetas con las flechas del teclado; el foco no se pierde al
+  abrir y cerrar formularios; los botones repetidos dicen a qué juego o persona se refieren.
+- Contraste corregido en enlaces y etiquetas de color, en los dos temas.
+
+**Seguridad y pruebas**
+
+- `Cross-Origin-Opener-Policy`, y los enlaces públicos de colección piden no salir en buscadores.
+- Pruebas de principio a fin nuevas: partidas, sesiones, descarga de datos y que ninguna pantalla se
+  desborde a lo ancho entre 320 y 1280 px.
+
 ### Segunda revisión de enero de 2027
 
 - **"Reimportar todo el historial" ya no puede borrar partidas buenas.** Si BGG devolvía una
