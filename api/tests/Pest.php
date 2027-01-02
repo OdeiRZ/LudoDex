@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Sleep;
 use Tests\TestCase;
 
 /*
@@ -17,6 +18,8 @@ use Tests\TestCase;
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
+    // Ninguna prueba espera de verdad los reintentos a BGG.
+    ->beforeEach(fn () => Sleep::fake())
     ->in('Feature');
 
 // No RefreshDatabase here: Unit tests in this suite don't touch the

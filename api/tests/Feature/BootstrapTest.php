@@ -60,6 +60,7 @@ it('serves each section exactly as its own endpoint does', function () {
 it('answers 304 with no body when nothing changed', function () {
     $user = actingAsUser();
     giveGame($user);
+    $this->travel(5)->seconds();
 
     $etag = $this->getJson('/api/bootstrap')->headers->get('ETag');
 
@@ -77,6 +78,20 @@ it('accepts the weak validator prefix and a list of candidates', function () {
         ->and(BootstrapVersion::matches('"otro"', $etag))->toBeFalse()
         ->and(BootstrapVersion::matches(null, $etag))->toBeFalse()
         ->and(BootstrapVersion::matches('', $etag))->toBeFalse();
+});
+
+it('never reuses the ETag of a collection changed this very second', function () {
+    $user = actingAsUser();
+    $this->travel(5)->minutes();
+    $this->freezeSecond();
+    $game = giveGame($user, ['name' => 'Catan']);
+
+    $etag = $this->getJson('/api/bootstrap')->headers->get('ETag');
+    $game->game->update(['name' => 'Catan 2']);
+
+    $this->getJson('/api/bootstrap', ['If-None-Match' => $etag])
+        ->assertOk()
+        ->assertJsonPath('games.0.game.name', 'Catan 2');
 });
 
 /** Cada cambio que la app tiene que ver: la descripcion dice que lo provoca. */
@@ -129,11 +144,14 @@ foreach (etagChanges() as $description => $change) {
         $game = giveGame($user, ['name' => 'Catan']);
         $friend = User::factory()->create(['name' => 'Ana']);
         $friendship = Friendship::factory()->create(['requester_id' => $user->id, 'recipient_id' => $friend->id]);
+        $this->travel(1)->minutes();
 
         $before = BootstrapVersion::etagFor($user);
 
         $this->travel(2)->minutes();
         $change($user, $game, $friend, $friendship);
+
+        $this->travel(1)->minutes();
 
         expect(BootstrapVersion::etagFor($user->fresh()))->not->toBe($before);
     });
@@ -142,6 +160,7 @@ foreach (etagChanges() as $description => $change) {
 it('does not change the ETag because of other people\'s unrelated activity', function () {
     $user = actingAsUser();
     giveGame($user);
+    $this->travel(1)->minutes();
     $before = BootstrapVersion::etagFor($user);
 
     $this->travel(2)->minutes();

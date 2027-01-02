@@ -93,7 +93,30 @@ class UserGameController extends Controller
             }
         }
 
-        $userGame = DB::transaction(function () use ($request, $bggGame, $keepBggId) {
+        try {
+            $userGame = $this->createEntry($request, $bggGame, $keepBggId);
+        } catch (UniqueConstraintViolationException $e) {
+            // Dos altas del mismo juego a la vez (doble clic, reintento por una red lenta): las dos
+            // pasan la comprobación de duplicados y la segunda choca con el índice único.
+            $duplicated = $bggId !== null
+                && $request->user()->games()->whereRelation('game', 'bgg_id', $bggId)->exists();
+
+            throw_unless($duplicated, $e);
+
+            throw ValidationException::withMessages(['bgg_id' => [__('games.bgg_id_already_in_collection')]]);
+        }
+
+        return new UserGameResource($userGame->load(['game.mechanics', 'game.categories', 'game.baseGame']));
+    }
+
+    /**
+     * La ficha (la del catálogo, si ya existe) y su entrada en la colección, o ninguna de las dos.
+     *
+     * @param  array<string, mixed>|null  $bggGame
+     */
+    private function createEntry(StoreUserGameRequest $request, ?array $bggGame, bool $keepBggId): UserGame
+    {
+        return DB::transaction(function () use ($request, $bggGame, $keepBggId) {
             // bgg_id is unique on games (has been since the very first
             // migration), so two different accounts manually adding the
             // same real BGG game - reachable any time "Rellenar desde BGG"
@@ -150,8 +173,6 @@ class UserGameController extends Controller
                 'status' => $request->validated('status'),
             ]);
         });
-
-        return new UserGameResource($userGame->load(['game.mechanics', 'game.categories', 'game.baseGame']));
     }
 
     public function update(UpdateUserGameRequest $request, UserGame $userGame): UserGameResource

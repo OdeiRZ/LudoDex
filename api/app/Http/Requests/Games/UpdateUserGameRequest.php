@@ -56,8 +56,17 @@ class UpdateUserGameRequest extends FormRequest
             'base_game_id' => [
                 'sometimes', 'nullable', 'ulid', 'exists:games,id',
                 function (string $attribute, mixed $value, Closure $fail) {
-                    if ($value !== null && $value === $this->route('userGame')?->game_id) {
+                    $gameId = $this->route('userGame')?->game_id;
+
+                    if ($value === null || $gameId === null) {
+                        return;
+                    }
+
+                    if ($value === $gameId) {
                         $fail(__('validation.custom.base_game_id.not_self'));
+                    } elseif (is_string($value) && Game::whereKey($value)->where('base_game_id', $gameId)->exists()) {
+                        // Cada uno expansión del otro: ninguno saldría como juego base en ningún sitio.
+                        $fail(__('validation.custom.base_game_id.not_own_expansion'));
                     }
                 },
             ],

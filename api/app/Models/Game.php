@@ -47,9 +47,6 @@ class Game extends Model
     }
 
     /**
-     * @return BelongsToMany<Mechanic, $this>
-     */
-    /**
      * Games with a Spanish description and a BGG id: the rows `translations:sync` exchanges
      * with production. One definition for both sides (the command and the endpoint), so
      * the filter can't drift apart.
@@ -106,6 +103,9 @@ class Game extends Model
         return strtr(mb_strtolower($texto), self::SIN_ACENTO);
     }
 
+    /**
+     * @return BelongsToMany<Mechanic, $this>
+     */
     public function mechanics(): BelongsToMany
     {
         return $this->belongsToMany(Mechanic::class);

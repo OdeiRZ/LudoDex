@@ -412,6 +412,95 @@ it('only requests the ids not already cached in a mixed batch, keeping the cache
         ->and($result[9209]['name'])->toBe('Game 9209');
 });
 
+/** Contesta a /thing con un juego por cada id pedido; $before decide si antes toca fallar. */
+function fakeThings(Closure $before): void
+{
+    Http::fake(function (ClientRequest $request) use ($before) {
+        parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+        $ids = explode(',', $query['id']);
+
+        return $before($ids) ?? Http::response('<?xml version="1.0"?><items>'.collect($ids)
+            ->map(fn (string $id) => "<item type=\"boardgame\" id=\"{$id}\"><name type=\"primary\" value=\"Game {$id}\"/></item>")
+            ->implode('').'</items>');
+    });
+}
+
+it('asks again for a chunk of games BGG rate-limits, instead of leaving them without details', function () {
+    $attempts = 0;
+    fakeThings(function (array $ids) use (&$attempts) {
+        return in_array('25', $ids, true) && ++$attempts <= 2 ? Http::response('', 429) : null;
+    });
+
+    expect((new BggClient)->fetchGameDetails(range(1, 30)))->toHaveCount(30);
+    Sleep::assertSleptTimes(2);
+});
+
+it('tries each remaining chunk only once after one never arrives', function () {
+    fakeThings(fn () => Http::response('', 503));
+
+    expect((new BggClient)->fetchGameDetails(range(1, 60)))->toBe([]);
+    Http::assertSentCount(4 + 1 + 1);
+});
+
+it('does not insist on a request BGG rejects outright', function () {
+    fakeThings(fn () => Http::response('', 401));
+
+    expect((new BggClient)->fetchGameDetails([13]))->toBe([]);
+    Http::assertSentCount(1);
+});
+
+it('keeps the chunks that did arrive, so the next import only asks for the rest', function () {
+    $down = true;
+    fakeThings(function (array $ids) use (&$down) {
+        return $down && in_array('25', $ids, true) ? Http::response('', 503) : null;
+    });
+
+    (new BggClient)->fetchGameDetails(range(1, 30));
+    $down = false;
+    $details = (new BggClient)->fetchGameDetails(range(1, 30));
+
+    expect($details)->toHaveCount(30)
+        ->and(Http::recorded()->last()[0]->url())->not->toContain('id=1%2C');
+});
+
+it('drops numbers, names and images that do not fit in the database', function () {
+    $longName = str_repeat('á', 300);
+    $longUrl = 'https://example.com/'.str_repeat('a', 300).'.jpg';
+    Http::fake(fn () => Http::response(<<<XML
+    <?xml version="1.0" encoding="utf-8"?>
+    <items>
+        <item type="boardgame" id="13">
+            <name type="primary" sortindex="1" value="{$longName}"/>
+            <image>{$longUrl}</image>
+            <yearpublished value="99999"/>
+            <minage value="1000"/>
+            <minplayers value="2"/>
+            <maxplayers value="40000"/>
+            <minplaytime value="60"/>
+            <maxplaytime value="60000"/>
+        </item>
+    </items>
+    XML));
+
+    $game = (new BggClient)->fetchGameByBggId(13)['game'];
+
+    expect($game)->toMatchArray([
+        'image_url' => null,
+        'year_published' => null,
+        'min_age' => null,
+        'min_players' => 2,
+        'max_players' => null,
+        'min_playtime_minutes' => 60,
+        'max_playtime_minutes' => null,
+    ])->and(mb_strlen($game['name']))->toBe(255);
+});
+
+it('does not take a role-playing game or an accessory for a board game', function () {
+    Http::fake(fn () => Http::response('<?xml version="1.0"?><items><item type="rpgitem" id="43578"><name type="primary" value="Dungeon"/></item></items>'));
+
+    expect((new BggClient)->fetchGameByBggId(43578)['status'])->toBe('error');
+});
+
 function playXml(int $id, int $bggId, string $name, string $date, ?string $quantity = null, ?string $length = null): string
 {
     $quantityAttr = $quantity !== null ? " quantity=\"{$quantity}\"" : '';

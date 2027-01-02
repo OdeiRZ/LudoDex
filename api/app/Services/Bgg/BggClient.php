@@ -16,6 +16,16 @@ class BggClient
 {
     private const BASE_URL = 'https://boardgamegeek.com/xmlapi2';
 
+    private const SMALLINT_MAX = 32_767;
+
+    private const TEXT_MAX = 255;
+
+    /** Juegos por petición de /thing (BGG no admite más). */
+    private const THING_CHUNK = 20;
+
+    /** Esperas antes de cada intento de un trozo de /thing. */
+    private const THING_BACKOFF_SECONDS = [0, 2, 5, 10];
+
     /**
      * BGG's collection export is itself asynchronous: the first request
      * queues it and answers 202 until it's ready. `subtype` only accepts one
@@ -110,8 +120,8 @@ class BggClient
 
             $items[] = [
                 'bgg_id' => (int) $item['objectid'],
-                'name' => (string) $item->name,
-                'image_url' => isset($item->image) && (string) $item->image !== '' ? (string) $item->image : null,
+                'name' => $this->shortText((string) $item->name),
+                'image_url' => $this->imageUrlOrNull($item->image ?? null),
                 'is_expansion' => (string) $item['subtype'] === 'boardgameexpansion',
                 'min_players' => $this->positiveIntOrNull($stats['minplayers'] ?? null),
                 'max_players' => $this->positiveIntOrNull($stats['maxplayers'] ?? null),
@@ -225,9 +235,9 @@ class BggClient
                 $plays[] = [
                     'bgg_play_id' => (int) $play['id'],
                     'bgg_id' => (int) $play->item['objectid'],
-                    'name' => (string) $play->item['name'],
+                    'name' => $this->shortText((string) $play->item['name']),
                     'played_at' => (string) $play['date'],
-                    'quantity' => $this->positiveIntOrNull($play['quantity'] ?? null) ?? 1,
+                    'quantity' => $this->positiveIntOrNull($play['quantity'] ?? null, PHP_INT_MAX) ?? 1,
                     'duration_minutes' => $this->positiveIntOrNull($play['length'] ?? null),
                 ];
             }
@@ -329,37 +339,21 @@ class BggClient
             }
         }
 
-        $toCache = [];
+        $retry = true;
 
-        foreach (array_chunk($idsToFetch, 20) as $chunk) {
-            try {
-                $response = $this->httpClient()->get(self::BASE_URL.'/thing', [
-                    'id' => implode(',', $chunk),
-                    'stats' => 1,
-                ]);
-            } catch (ConnectionException $e) {
-                Log::warning('BGG /thing request failed to connect, skipping chunk', ['ids' => $chunk, 'exception' => $e->getMessage()]);
+        foreach (array_chunk($idsToFetch, self::THING_CHUNK) as $chunk) {
+            $xml = $this->fetchThingChunk($chunk, $retry);
 
-                continue;
-            }
-
-            // A failed chunk (up to 20 games) is silently missing from the
-            // result below - callers still treat the import as complete, so
-            // this is the only record that some games didn't get their
-            // weight/rating/mechanics/categories this time around.
-            if (! $response->successful()) {
-                Log::warning('BGG /thing request failed, skipping chunk', ['ids' => $chunk, 'status' => $response->status()]);
+            // Un trozo perdido (hasta 20 juegos) deja esos juegos sin peso, valoración ni
+            // etiquetas; quien llama da la importación por buena igual. Si ni reintentando ha
+            // llegado, BGG no está para más: los siguientes se piden una sola vez cada uno.
+            if ($xml === null) {
+                $retry = false;
 
                 continue;
             }
 
-            $xml = @simplexml_load_string($response->body());
-
-            if ($xml === false) {
-                Log::warning('BGG /thing returned an unparsable response, skipping chunk', ['ids' => $chunk]);
-
-                continue;
-            }
+            $toCache = [];
 
             foreach ($xml->item as $item) {
                 $id = (int) $item['id'];
@@ -368,16 +362,67 @@ class BggClient
                 $toCache[$this->cacheKey($id)] = $detail;
                 $details[$id] = $detail;
             }
-        }
 
-        // Same batching reasoning as the read above, for the write side -
-        // one query to store every newly-fetched detail instead of one per
-        // game.
-        if ($toCache !== []) {
-            Cache::putMany($toCache, $this->cacheTtl());
+            // Trozo a trozo (una consulta cada uno, no una por juego): si la petición se corta a
+            // media colección, el siguiente intento sigue desde aquí en vez de empezar de cero.
+            if ($toCache !== []) {
+                Cache::putMany($toCache, $this->cacheTtl());
+            }
         }
 
         return $details;
+    }
+
+    /**
+     * Un trozo de /thing, reintentado si BGG limita (429) o falla (5xx, corte, respuesta ilegible):
+     * con una colección grande es fácil que alguno de los 20 o 30 trozos tropiece, y antes esos
+     * juegos se quedaban sin detalle hasta la siguiente importación.
+     *
+     * @param  list<int>  $ids
+     */
+    private function fetchThingChunk(array $ids, bool $retry): ?SimpleXMLElement
+    {
+        $problem = [];
+
+        foreach ($retry ? self::THING_BACKOFF_SECONDS : [0] as $delaySeconds) {
+            if ($delaySeconds > 0) {
+                Sleep::for($delaySeconds)->seconds();
+            }
+
+            try {
+                $response = $this->httpClient()->get(self::BASE_URL.'/thing', [
+                    'id' => implode(',', $ids),
+                    'stats' => 1,
+                ]);
+            } catch (ConnectionException $e) {
+                $problem = ['exception' => $e->getMessage()];
+
+                continue;
+            }
+
+            if (! $response->successful()) {
+                $problem = ['status' => $response->status()];
+
+                // Un 4xx que no sea el límite de peticiones va a dar lo mismo las veces que se pida.
+                if ($response->clientError() && $response->status() !== 429) {
+                    break;
+                }
+
+                continue;
+            }
+
+            $xml = @simplexml_load_string($response->body());
+
+            if ($xml !== false) {
+                return $xml;
+            }
+
+            $problem = ['unparsable' => true];
+        }
+
+        Log::warning('BGG /thing request failed, skipping chunk', ['ids' => $ids, ...$problem]);
+
+        return null;
     }
 
     // Versioned so a change to what parseGameDetail() puts in the cached
@@ -491,7 +536,7 @@ class BggClient
 
         foreach ($item->name as $nameLink) {
             if ((string) $nameLink['type'] === 'primary') {
-                $name = (string) $nameLink['value'];
+                $name = $this->shortText((string) $nameLink['value']);
 
                 break;
             }
@@ -499,7 +544,7 @@ class BggClient
 
         return [
             'name' => $name,
-            'image_url' => isset($item->image) && (string) $item->image !== '' ? (string) $item->image : null,
+            'image_url' => $this->imageUrlOrNull($item->image ?? null),
             'description' => $this->cleanDescription(isset($item->description) ? (string) $item->description : null),
             'mechanics' => $mechanics,
             'categories' => $categories,
@@ -546,11 +591,9 @@ class BggClient
 
     private function minAgeOrNull(mixed $value): ?string
     {
-        if ($value === null || (string) $value === '' || (int) $value <= 0) {
-            return null;
-        }
+        $age = $this->positiveIntOrNull($value, 99);
 
-        return ((string) (int) $value).'+';
+        return $age === null ? null : $age.'+';
     }
 
     /**
@@ -620,6 +663,13 @@ class BggClient
         $xml = @simplexml_load_string($response->body());
 
         if ($xml === false || ! isset($xml->item)) {
+            return ['status' => 'error', 'message' => __('bgg.game_not_found'), 'transient' => false];
+        }
+
+        // /thing también contesta con juegos de rol, videojuegos o accesorios: comparten numeración.
+        $type = (string) $xml->item['type'];
+
+        if ($type !== '' && ! in_array($type, ['boardgame', 'boardgameexpansion'], true)) {
             return ['status' => 'error', 'message' => __('bgg.game_not_found'), 'transient' => false];
         }
 
@@ -702,8 +752,12 @@ class BggClient
      * year zero, and BGG reports an unset max as 0 rather than omitting it.
      * A real /thing response for a game with no year data confirmed this:
      * BGG returned yearpublished value="0" instead of leaving it out.
+     *
+     * Por encima de $max tampoco es un dato: esas columnas son smallint y los números los escribe
+     * cualquiera en BGG (hay fichas de 60.000 minutos). PostgreSQL rechazaba el lote entero, y con
+     * él la importación de toda la colección, por un solo juego.
      */
-    private function positiveIntOrNull(mixed $value): ?int
+    private function positiveIntOrNull(mixed $value, int $max = self::SMALLINT_MAX): ?int
     {
         if ($value === null || (string) $value === '') {
             return null;
@@ -711,7 +765,21 @@ class BggClient
 
         $int = (int) $value;
 
-        return $int > 0 ? $int : null;
+        return $int > 0 && $int <= $max ? $int : null;
+    }
+
+    /** Lo que cabe en un varchar(255): PostgreSQL no recorta, da error. */
+    private function shortText(string $value): string
+    {
+        return mb_substr(trim($value), 0, self::TEXT_MAX);
+    }
+
+    /** Una dirección recortada ya no lleva a la imagen: si no cabe, mejor ninguna. */
+    private function imageUrlOrNull(mixed $value): ?string
+    {
+        $url = trim((string) $value);
+
+        return $url !== '' && strlen($url) <= self::TEXT_MAX ? $url : null;
     }
 
     /**

@@ -602,3 +602,25 @@ it('removes nothing when BGG answers with an empty collection', function () {
 
     expect($user->games()->count())->toBe(1);
 });
+
+it('imports the collection even when a game has numbers that do not fit in the database', function () {
+    $user = actingAsUser();
+    Http::fake(function (ClientRequest $request) {
+        $xml = str_contains($request->url(), 'subtype=boardgame&')
+            ? str_replace('maxplaytime="120"', 'maxplaytime="60000"', collectionXml('boardgame', [
+                'id' => 4815, 'name' => 'The Campaign for North Africa', 'image' => 'https://example.com/cna.jpg',
+                'own' => 1, 'wishlist' => 0,
+            ]))
+            : collectionXml('boardgameexpansion', null);
+
+        return Http::response(str_contains($request->url(), '/thing') ? '<?xml version="1.0"?><items></items>' : $xml);
+    });
+
+    $this->postJson('/api/bgg-imports', ['bgg_username' => 'someuser'])
+        ->assertCreated()
+        ->assertJsonPath('data.status', 'completed');
+
+    expect($user->games()->first()->game)
+        ->min_playtime_minutes->toBe(60)
+        ->max_playtime_minutes->toBeNull();
+});

@@ -54,6 +54,9 @@ class GameDescriptionController extends Controller
 
             if ($translated !== null) {
                 $game->update(['description_es' => $translated]);
+            } else {
+                // No se ha traducido nada (DeepL caído o sin cuota): no gasta una de las del día.
+                RateLimiter::decrement($key, 86_400);
             }
         }
 

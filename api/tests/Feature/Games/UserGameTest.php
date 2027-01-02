@@ -5,6 +5,8 @@ use App\Models\Game;
 use App\Models\Mechanic;
 use App\Models\User;
 use App\Models\UserGame;
+use Illuminate\Database\Events\TransactionRolledBack;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
@@ -318,6 +320,32 @@ it('rejects setting a game as its own expansion', function () {
     $this->putJson("/api/games/{$userGame->id}", ['base_game_id' => $game->id])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('base_game_id');
+});
+
+it('rejects two games being each other\'s expansion', function () {
+    $user = actingAsUser();
+    $base = Game::factory()->create();
+    $expansion = Game::factory()->create(['base_game_id' => $base->id]);
+    $userGame = UserGame::factory()->for($user)->for($base)->create();
+
+    $this->putJson("/api/games/{$userGame->id}", ['base_game_id' => $expansion->id])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('base_game_id');
+});
+
+it('answers 422, not 500, when the same game is added twice at the same time', function () {
+    $user = actingAsUser();
+    $game = Game::factory()->create(['bgg_id' => 13]);
+
+    // La otra petición, justo entre la comprobación de duplicados y el alta. Aquí comparten
+    // conexión, así que al deshacerse la segunda hay que volver a poner la fila de la primera.
+    $other = fn () => UserGame::factory()->for($user)->for($game)->createQuietly();
+    UserGame::creating($other);
+    Event::listen(TransactionRolledBack::class, $other);
+
+    $this->postJson('/api/games', ['name' => 'Catan', 'bgg_id' => 13, 'status' => 'owned'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('bgg_id');
 });
 
 it('forbids updating another user\'s game entry', function () {

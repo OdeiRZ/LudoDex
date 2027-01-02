@@ -40,6 +40,10 @@ class BggImportService
             return;
         }
 
+        // Una colección grande son decenas de peticiones a BGG, con sus esperas: más de los 30 o
+        // 60 s que PHP da por defecto (cada trozo queda en caché, así que nada se pide dos veces).
+        set_time_limit(300);
+
         $collection = $this->client->fetchCollection($import->bgg_username);
 
         if ($collection['status'] === 'pending') {

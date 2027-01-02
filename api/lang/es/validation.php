@@ -159,6 +159,7 @@ return [
     'custom' => [
         'base_game_id' => [
             'not_self' => 'Un juego no puede ser expansión de sí mismo.',
+            'not_own_expansion' => 'Ese juego ya es una expansión de este.',
         ],
     ],
 

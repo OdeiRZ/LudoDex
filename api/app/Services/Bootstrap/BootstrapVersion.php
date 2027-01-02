@@ -3,7 +3,9 @@
 namespace App\Services\Bootstrap;
 
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Huella de todo lo que devuelve GET /api/bootstrap, calculada con UNA sola
@@ -60,7 +62,20 @@ class BootstrapVersion
             self::FORMAT_VERSION,
             $user->updated_at?->toIso8601String(),
             $row,
+            // Las fechas solo llegan al segundo: dos cambios en el mismo daban la misma huella y el
+            // segundo no se veía hasta el siguiente. Mientras el último sea de ahora mismo, la
+            // huella es de un solo uso.
+            self::changedJustNow($user, $row) ? Str::random(16) : null,
         ])).'"';
+    }
+
+    private static function changedJustNow(User $user, object $row): bool
+    {
+        $changes = [$user->updated_at, $row->games_ug, $row->games_g, $row->mech_m, $row->cat_m, $row->fr_m, $row->bl_m, $row->related_m];
+
+        return collect($changes)
+            ->filter()
+            ->contains(fn ($change) => Carbon::parse($change)->gt(now()->subSeconds(2)));
     }
 
     /** ¿El If-None-Match del cliente coincide con la huella actual? (admite varias y el prefijo débil W/). */
