@@ -38,6 +38,7 @@ class AuthController extends Controller
             ]);
         }
 
+        $user->rememberLocale(app()->getLocale());
         $token = $user->createToken($request->validated('device_name'))->plainTextToken;
 
         return response()->json([
@@ -66,6 +67,7 @@ class AuthController extends Controller
         // planificador en Render que corra sanctum:prune-expired): se borran aquí, los de esta persona.
         $user->tokens()->where('created_at', '<', now()->subMinutes((int) config('sanctum.expiration')))->delete();
 
+        $user->rememberLocale(app()->getLocale());
         $token = $user->createToken($request->validated('device_name'))->plainTextToken;
 
         return response()->json([

@@ -385,3 +385,25 @@ it('emails the recipient once a day at most, even if the request is cancelled an
 
     Notification::assertSentToTimes($target, FriendRequestReceivedNotification::class, 1);
 });
+
+it('writes to the recipient in their own language, not in the sender\'s', function () {
+    Notification::fake();
+    $target = User::factory()->create(['discoverable' => true]);
+    $target->rememberLocale('en');
+    actingAsUser();
+
+    $this->postJson('/api/friends/requests', ['user_id' => $target->id], ['Accept-Language' => 'es'])->assertCreated();
+
+    Notification::assertSentTo($target, FriendRequestReceivedNotification::class, fn ($notification) => $notification->locale === 'en');
+});
+
+it('remembers the language of the app when it opens, without changing its ETag', function () {
+    $user = actingAsUser();
+    $this->travel(1)->minutes();
+
+    $etag = $this->getJson('/api/bootstrap', ['Accept-Language' => 'es'])->headers->get('ETag');
+    expect($user->fresh()->getAttribute('locale'))->toBe('es');
+
+    $this->getJson('/api/bootstrap', ['Accept-Language' => 'en', 'If-None-Match' => $etag])->assertStatus(304);
+    expect($user->fresh()->getAttribute('locale'))->toBe('en');
+});

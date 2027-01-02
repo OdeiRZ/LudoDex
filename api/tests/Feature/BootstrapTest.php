@@ -3,6 +3,7 @@
 use App\Models\Friendship;
 use App\Models\Game;
 use App\Models\Mechanic;
+use App\Models\Play;
 use App\Models\User;
 use App\Models\UserBlock;
 use App\Models\UserGame;
@@ -131,6 +132,9 @@ function etagChanges(): array
         },
         'someone is blocked' => function (User $user) {
             UserBlock::factory()->create(['blocker_id' => $user->id, 'blocked_id' => User::factory()->create()->id]);
+        },
+        'a play is logged' => function (User $user, UserGame $game) {
+            Play::factory()->for($user)->create(['game_id' => $game->game_id]);
         },
         'the mechanics catalog grows' => function () {
             Mechanic::factory()->create();

@@ -19,6 +19,8 @@ class UserGameResource extends JsonResource
         return [
             'id' => $this->id,
             'status' => $this->status,
+            'plays_count' => $this->playsCount,
+            'last_played_at' => $this->lastPlayedAt,
             'game' => new GameResource($this->whenLoaded('game')),
         ];
     }

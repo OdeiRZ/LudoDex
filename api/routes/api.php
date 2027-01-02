@@ -1,9 +1,11 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\DataExportController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\ProfileController;
+use App\Http\Controllers\Auth\SessionController;
 use App\Http\Controllers\Bgg\BggCsvImportController;
 use App\Http\Controllers\Bgg\BggImportController;
 use App\Http\Controllers\Bgg\BggLookupController;
@@ -32,6 +34,7 @@ Route::patterns([
     'friendship' => '[0-9]{1,18}',
     'block' => '[0-9]{1,18}',
     'bggId' => '[0-9]{1,9}',
+    'play' => '[0-9A-Za-z]{26}',
 ]);
 
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:6,1');
@@ -58,6 +61,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/user', [ProfileController::class, 'update'])->middleware('throttle:20,1,profile-update');
     Route::delete('/user', [ProfileController::class, 'destroy'])->middleware('throttle:6,1,delete-account');
     Route::put('/user/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:6,1,password-change');
+    Route::get('/user/export', DataExportController::class)->middleware('throttle:6,1,data-export');
+    Route::get('/user/sessions', [SessionController::class, 'index']);
+    Route::delete('/user/sessions', [SessionController::class, 'destroyOthers']);
+    Route::delete('/user/sessions/{id}', [SessionController::class, 'destroy']);
 
     Route::get('/friends', [FriendshipController::class, 'index']);
     Route::get('/friends/search', [FriendshipController::class, 'search'])->middleware('throttle:6,1,friend-search');
@@ -103,9 +110,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/bgg-imports/{bggImport}', [BggImportController::class, 'show'])->middleware('throttle:30,1,bgg-poll');
     Route::post('/bgg-imports/csv', [BggCsvImportController::class, 'store'])->middleware('throttle:6,1,bgg-csv');
 
+    Route::get('/bgg-lookup/search', [BggLookupController::class, 'search'])->middleware('throttle:20,1,bgg-search');
     Route::get('/bgg-lookup/games/{bggId}', [BggLookupController::class, 'show'])->middleware('throttle:12,1,bgg-lookup');
 
     Route::get('/plays', [PlayController::class, 'index']);
     Route::get('/plays/stats', [PlayController::class, 'stats']);
+    Route::post('/plays', [PlayController::class, 'store'])->middleware('throttle:60,1,play-write');
+    Route::put('/plays/{play}', [PlayController::class, 'update'])->middleware('throttle:60,1,play-write');
+    Route::delete('/plays/{play}', [PlayController::class, 'destroy'])->middleware('throttle:60,1,play-write');
     Route::post('/bgg-plays-imports', [BggPlaysImportController::class, 'store'])->middleware('throttle:6,1,bgg-plays');
 });

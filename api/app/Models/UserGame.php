@@ -11,6 +11,11 @@ class UserGame extends Model
 {
     use HasFactory, HasUlids;
 
+    /** Solo en memoria: los pone PlayTotals, no son columnas. */
+    public int $playsCount = 0;
+
+    public ?string $lastPlayedAt = null;
+
     protected $fillable = [
         'user_id',
         'game_id',

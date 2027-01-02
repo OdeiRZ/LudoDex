@@ -3,11 +3,14 @@
 namespace App\Http\Controllers\Games;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Games\StorePlayRequest;
 use App\Http\Resources\PlayResource;
+use App\Models\Play;
 use App\Services\Games\PlayStatsCalculator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
 
 class PlayController extends Controller
 {
@@ -47,6 +50,31 @@ class PlayController extends Controller
             ->paginate(20);
 
         return PlayResource::collection($plays);
+    }
+
+    public function store(StorePlayRequest $request): PlayResource
+    {
+        $play = $request->user()->plays()->create(['quantity' => 1, ...$request->validated()]);
+
+        return new PlayResource($play->load('game.baseGame'));
+    }
+
+    public function update(StorePlayRequest $request, Play $play): PlayResource
+    {
+        $this->authorize('update', $play);
+
+        $play->update($request->validated());
+
+        return new PlayResource($play->load('game.baseGame'));
+    }
+
+    public function destroy(Play $play): Response
+    {
+        $this->authorize('delete', $play);
+
+        $play->delete();
+
+        return response()->noContent();
     }
 
     /**

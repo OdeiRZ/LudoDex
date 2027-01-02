@@ -188,6 +188,11 @@ return [
         'categories' => 'género',
         'status' => 'estado',
         'notes' => 'notas',
+        'game_id' => 'juego',
+        'played_at' => 'fecha',
+        'quantity' => 'número de partidas',
+        'duration_minutes' => 'duración',
+        'query' => 'búsqueda',
     ],
 
 ];

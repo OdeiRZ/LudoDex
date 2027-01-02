@@ -98,7 +98,8 @@ class Game extends Model
         );
     }
 
-    private static function sinAcentos(string $texto): string
+    /** Como se compara lo que se busca: en minúsculas y sin acentos. */
+    public static function sinAcentos(string $texto): string
     {
         return strtr(mb_strtolower($texto), self::SIN_ACENTO);
     }

@@ -86,3 +86,65 @@ it('fails when the BGG id does not exist', function () {
 
     $this->getJson('/api/bgg-lookup/games/999999999')->assertUnprocessable();
 });
+
+function searchXml(): string
+{
+    return <<<'XML'
+    <?xml version="1.0" encoding="utf-8"?>
+    <items total="6">
+        <item type="boardgame" id="4324"><name type="alternate" value="Risk: El Señor de los Anillos"/><yearpublished value="2002"/></item>
+        <item type="boardgame" id="8107"><name type="alternate" value="El Señor de los Anillos: Las Dos Torres"/><yearpublished value="2002"/></item>
+        <item type="boardgame" id="500"><name type="alternate" value="El Señor de los Anillos: Expansión"/><yearpublished value="2003"/></item>
+        <item type="boardgame" id="823"><name type="alternate" value="El Señor de los Anillos (2000)"/><yearpublished value="2000"/></item>
+        <item type="boardgame" id="823"><name type="alternate" value="El Señor de los Anillos"/><yearpublished value="2000"/></item>
+        <item type="boardgameexpansion" id="500"><name type="alternate" value="El Señor de los Anillos: Expansión"/><yearpublished value="2003"/></item>
+    </items>
+    XML;
+}
+
+it('searches BGG by name: the closest first, each game once and the expansions marked', function () {
+    actingAsUser();
+    Http::fake(fn () => Http::response(searchXml()));
+
+    $this->getJson('/api/bgg-lookup/search?query='.urlencode('  el señor de los   anillos '))
+        ->assertOk()
+        ->assertExactJson(['data' => [
+            ['bgg_id' => 823, 'name' => 'El Señor de los Anillos', 'year_published' => 2000, 'is_expansion' => false],
+            ['bgg_id' => 8107, 'name' => 'El Señor de los Anillos: Las Dos Torres', 'year_published' => 2002, 'is_expansion' => false],
+            ['bgg_id' => 500, 'name' => 'El Señor de los Anillos: Expansión', 'year_published' => 2003, 'is_expansion' => true],
+            ['bgg_id' => 4324, 'name' => 'Risk: El Señor de los Anillos', 'year_published' => 2002, 'is_expansion' => false],
+        ]]);
+});
+
+it('asks BGG once for the same search', function () {
+    actingAsUser();
+    Http::fake(fn () => Http::response('<?xml version="1.0"?><items total="0"></items>'));
+
+    $this->getJson('/api/bgg-lookup/search?query=Catan')->assertOk()->assertExactJson(['data' => []]);
+    $this->getJson('/api/bgg-lookup/search?query=catan%20')->assertOk();
+
+    Http::assertSentCount(1);
+});
+
+it('returns at most 20 results', function () {
+    actingAsUser();
+    $items = collect(range(1, 50))->map(fn (int $id) => "<item type=\"boardgame\" id=\"{$id}\"><name type=\"primary\" value=\"Catan {$id}\"/></item>")->implode('');
+    Http::fake(fn () => Http::response("<?xml version=\"1.0\"?><items total=\"50\">{$items}</items>"));
+
+    $this->getJson('/api/bgg-lookup/search?query=catan')->assertJsonCount(20, 'data')->assertJsonPath('data.0.year_published', null);
+});
+
+it('explains a search that cannot be made', function () {
+    $this->getJson('/api/bgg-lookup/search?query=catan')->assertUnauthorized();
+    actingAsUser();
+    Http::fake(fn () => Http::response('', 503));
+
+    $this->getJson('/api/bgg-lookup/search?query=a')->assertUnprocessable()->assertJsonValidationErrors('query');
+    $this->getJson('/api/bgg-lookup/search?query[]=catan')->assertUnprocessable();
+    $this->getJson('/api/bgg-lookup/search?query=catan')
+        ->assertUnprocessable()
+        ->assertJsonPath('message', __('bgg.unreachable'));
+
+    config(['bgg.application_token' => null]);
+    $this->getJson('/api/bgg-lookup/search?query=azul')->assertJsonPath('message', __('bgg.token_missing'));
+});

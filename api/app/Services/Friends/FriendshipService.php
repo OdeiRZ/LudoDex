@@ -160,7 +160,7 @@ class FriendshipService
             // cancelar y reenviar en bucle (unos 360 correos por hora a la misma persona).
             // Cache::add es atómico: solo la primera petición del día lo consigue.
             if ($me->hasVerifiedEmail() && Cache::add("friend-request-mail|{$me->id}|{$target->id}", true, 86_400)) {
-                $target->notify(new FriendRequestReceivedNotification($me));
+                $target->notify((new FriendRequestReceivedNotification($me))->locale($target->locale ?? app()->getLocale()));
             }
         } catch (\Throwable $e) {
             Log::warning('Friend request notification email failed to send', [

@@ -20,6 +20,8 @@ class BggClient
 
     private const TEXT_MAX = 255;
 
+    private const SEARCH_MAX = 20;
+
     /** Juegos por petición de /thing (BGG no admite más). */
     private const THING_CHUNK = 20;
 
@@ -677,6 +679,92 @@ class BggClient
         Cache::put($this->cacheKey($bggId), $detail, $this->cacheTtl());
 
         return ['status' => 'ready', 'game' => $this->buildLookupResult($bggId, $detail)];
+    }
+
+    /**
+     * Juegos cuyo nombre (en cualquier idioma) contiene lo escrito. BGG los devuelve sin orden
+     * útil, repite el mismo juego por cada nombre que coincide y da las expansiones dos veces
+     * (también como juego base): aquí sale uno por juego, primero los que se llaman igual, luego
+     * los que empiezan así, y en cada grupo los juegos base antes que las expansiones.
+     *
+     * @return array{status: 'ready'|'error', message?: string, games?: list<array{bgg_id: int, name: string, year_published: ?int, is_expansion: bool}>}
+     */
+    public function searchGames(string $query): array
+    {
+        if (blank(config('bgg.application_token'))) {
+            return ['status' => 'error', 'message' => __('bgg.token_missing')];
+        }
+
+        $query = mb_strtolower(trim((string) preg_replace('/\s+/', ' ', $query)));
+        $needle = Game::sinAcentos($query);
+        $key = 'bgg:search:v1:'.sha1($query);
+        $cached = Cache::get($key);
+
+        if ($cached !== null) {
+            return ['status' => 'ready', 'games' => $cached];
+        }
+
+        try {
+            $response = $this->httpClient()->get(self::BASE_URL.'/search', [
+                'query' => $query,
+                'type' => 'boardgame,boardgameexpansion',
+            ]);
+        } catch (ConnectionException $e) {
+            Log::warning('BGG /search request failed to connect', ['exception' => $e->getMessage()]);
+
+            return ['status' => 'error', 'message' => __('bgg.unreachable')];
+        }
+
+        $xml = $response->successful() ? @simplexml_load_string($response->body()) : false;
+
+        if ($xml === false) {
+            return ['status' => 'error', 'message' => __('bgg.unreachable')];
+        }
+
+        $games = [];
+
+        foreach ($xml->item as $item) {
+            $id = (int) $item['id'];
+            $known = $games[$id] ?? null;
+            $name = $this->shortText((string) $item->name['value']);
+
+            $games[$id] = [
+                'bgg_id' => $id,
+                'name' => $known !== null && $this->searchRank($known['name'], $needle) <= $this->searchRank($name, $needle)
+                    ? $known['name']
+                    : $name,
+                'year_published' => $known['year_published'] ?? $this->positiveIntOrNull($item->yearpublished['value'] ?? null),
+                'is_expansion' => ($known['is_expansion'] ?? false) || (string) $item['type'] === 'boardgameexpansion',
+            ];
+        }
+
+        $games = collect($games)
+            ->filter(fn (array $game) => $game['name'] !== '')
+            ->sortBy([
+                fn (array $a, array $b) => $this->searchRank($a['name'], $needle) <=> $this->searchRank($b['name'], $needle),
+                fn (array $a, array $b) => $a['is_expansion'] <=> $b['is_expansion'],
+                fn (array $a, array $b) => mb_strlen($a['name']) <=> mb_strlen($b['name']),
+                fn (array $a, array $b) => $a['bgg_id'] <=> $b['bgg_id'],
+            ])
+            ->take(self::SEARCH_MAX)
+            ->values()
+            ->all();
+
+        Cache::put($key, $games, $this->cacheTtl());
+
+        return ['status' => 'ready', 'games' => $games];
+    }
+
+    /** 0 si se llama igual, 1 si empieza así, 2 si solo lo contiene. */
+    private function searchRank(string $name, string $needle): int
+    {
+        $name = Game::sinAcentos($name);
+
+        return match (true) {
+            $name === $needle => 0,
+            str_starts_with($name, $needle) => 1,
+            default => 2,
+        };
     }
 
     /**

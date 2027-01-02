@@ -31,6 +31,7 @@ class BootstrapController extends Controller
     public function show(Request $request): JsonResponse
     {
         $user = $request->user();
+        $user->rememberLocale(app()->getLocale());
         $etag = BootstrapVersion::etagFor($user);
 
         if (BootstrapVersion::matches($request->header('If-None-Match'), $etag)) {

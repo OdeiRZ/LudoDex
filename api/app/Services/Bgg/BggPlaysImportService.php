@@ -149,7 +149,8 @@ class BggPlaysImportService
         $sinCuentaSonSuyas = ($delPerfil === $cuenta || ($sinPerfilTambien && $delPerfil === ''))
             && $user->plays()->whereNotNull('bgg_username')->where('bgg_username', '!=', $cuenta)->doesntExist();
 
-        return $user->plays()->where(fn ($query) => $query
+        // Nunca las apuntadas a mano (sin id de BGG): ni se borran ni deciden desde cuándo pedir.
+        return $user->plays()->whereNotNull('bgg_play_id')->where(fn ($query) => $query
             ->where('bgg_username', $cuenta)
             ->when($sinCuentaSonSuyas, fn ($q) => $q->orWhereNull('bgg_username')));
     }

@@ -41,6 +41,7 @@ class User extends Authenticatable implements MustVerifyEmailContract
      * @var list<string>
      */
     protected $hidden = [
+        'locale',
         'password',
         'remember_token',
     ];
@@ -59,6 +60,18 @@ class User extends Authenticatable implements MustVerifyEmailContract
             'share_activity' => 'boolean',
             'interaction_feedback_enabled' => 'boolean',
         ];
+    }
+
+    /**
+     * El idioma en que está usando la app, para escribirle en él cuando el correo lo provoca otra
+     * persona (una solicitud de amistad llegaba en el idioma de quien la enviaba). Sin tocar
+     * updated_at: no cambia nada de lo que ve la app.
+     */
+    public function rememberLocale(string $locale): void
+    {
+        if ($this->locale !== $locale) {
+            static::withoutTimestamps(fn () => $this->forceFill(['locale' => $locale])->saveQuietly());
+        }
     }
 
     /**

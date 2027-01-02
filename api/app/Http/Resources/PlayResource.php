@@ -21,6 +21,8 @@ class PlayResource extends JsonResource
             'played_at' => $this->played_at->toDateString(),
             'quantity' => $this->quantity,
             'duration_minutes' => $this->duration_minutes,
+            // Apuntada aquí, y no importada: la única que se puede corregir o borrar.
+            'is_manual' => $this->isManual(),
             'game' => [
                 'id' => $this->game->id,
                 'bgg_id' => $this->game->bgg_id,

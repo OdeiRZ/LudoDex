@@ -28,6 +28,12 @@ class Play extends Model
         ];
     }
 
+    /** Apuntada en LudoDex, sin partida equivalente en BGG. */
+    public function isManual(): bool
+    {
+        return $this->bgg_play_id === null;
+    }
+
     /**
      * @return BelongsTo<User, $this>
      */

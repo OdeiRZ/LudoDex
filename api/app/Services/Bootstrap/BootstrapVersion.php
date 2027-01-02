@@ -20,6 +20,7 @@ use Illuminate\Support\Str;
  *    (la edición de mecánicas/categorías "toca" el juego, ver
  *    GameTaxonomySyncer) y nº de filas pivote (la importación masiva de BGG
  *    inserta pivotes directamente, sin tocar el juego);
+ *  - partidas (cuántas lleva cada juego y la última): nº y última modificación;
  *  - catálogos de mecánicas y categorías: nº y última modificación;
  *  - amigos, solicitudes y bloqueos: nº y última modificación de sus filas,
  *    y la última modificación de los usuarios implicados (cambian de nombre
@@ -28,7 +29,7 @@ use Illuminate\Support\Str;
 class BootstrapVersion
 {
     /** Súbelo si cambia la forma de la respuesta: invalida las huellas ya guardadas en los móviles. */
-    public const FORMAT_VERSION = 1;
+    public const FORMAT_VERSION = 2;
 
     public static function etagFor(User $user): string
     {
@@ -43,6 +44,8 @@ class BootstrapVersion
                 (select max(g.updated_at) from games g join user_games ug on ug.game_id = g.id where ug.user_id = {$id}) as games_g,
                 (select count(*) from game_mechanic gm join user_games ug on ug.game_id = gm.game_id where ug.user_id = {$id}) as pivot_m,
                 (select count(*) from category_game cg join user_games ug on ug.game_id = cg.game_id where ug.user_id = {$id}) as pivot_c,
+                (select count(*) from plays p where p.user_id = {$id}) as plays_n,
+                (select max(p.updated_at) from plays p where p.user_id = {$id}) as plays_m,
                 (select count(*) from mechanics) as mech_n,
                 (select max(updated_at) from mechanics) as mech_m,
                 (select count(*) from categories) as cat_n,
@@ -71,7 +74,7 @@ class BootstrapVersion
 
     private static function changedJustNow(User $user, object $row): bool
     {
-        $changes = [$user->updated_at, $row->games_ug, $row->games_g, $row->mech_m, $row->cat_m, $row->fr_m, $row->bl_m, $row->related_m];
+        $changes = [$user->updated_at, $row->games_ug, $row->games_g, $row->plays_m, $row->mech_m, $row->cat_m, $row->fr_m, $row->bl_m, $row->related_m];
 
         return collect($changes)
             ->filter()

@@ -9,6 +9,7 @@ use App\Http\Resources\UserGameResource;
 use App\Models\Game;
 use App\Models\UserGame;
 use App\Services\Bgg\BggClient;
+use App\Services\Games\PlayTotals;
 use App\Services\GameTaxonomySyncer;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -54,6 +55,7 @@ class UserGameController extends Controller
     public function __construct(
         private readonly GameTaxonomySyncer $taxonomySyncer,
         private readonly BggClient $bggClient,
+        private readonly PlayTotals $playTotals,
     ) {}
 
     public function index(Request $request): AnonymousResourceCollection
@@ -63,6 +65,7 @@ class UserGameController extends Controller
             ->with(['game.mechanics', 'game.categories', 'game.baseGame'])
             ->latest()
             ->get();
+        $this->playTotals->attachTo($userGames, $request->user());
 
         return UserGameResource::collection($userGames);
     }
@@ -106,7 +109,7 @@ class UserGameController extends Controller
             throw ValidationException::withMessages(['bgg_id' => [__('games.bgg_id_already_in_collection')]]);
         }
 
-        return new UserGameResource($userGame->load(['game.mechanics', 'game.categories', 'game.baseGame']));
+        return $this->resource($userGame, $request);
     }
 
     /**
@@ -254,7 +257,15 @@ class UserGameController extends Controller
             $userGame->update($request->safe()->only(['status']));
         });
 
-        return new UserGameResource($userGame->load(['game.mechanics', 'game.categories', 'game.baseGame']));
+        return $this->resource($userGame, $request);
+    }
+
+    private function resource(UserGame $userGame, Request $request): UserGameResource
+    {
+        $userGame->load(['game.mechanics', 'game.categories', 'game.baseGame']);
+        $this->playTotals->attachTo(collect([$userGame]), $request->user());
+
+        return new UserGameResource($userGame);
     }
 
     public function destroy(UserGame $userGame): Response
