@@ -510,8 +510,7 @@ async function onClearCollection() {
       {{ $t('dashboard.empty') }}<br />
       <RouterLink :to="{ name: 'add-game' }" @click="feedback.nav()">{{
         $t('dashboard.addFirst')
-      }}</RouterLink
-      >.
+      }}</RouterLink>.
     </p>
 
     <template v-else-if="games.loaded">

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { formatRange } from '@/lib/gameMeta'
+import { formatRange, fitsPlayers, statsWithExpansions } from '@/lib/gameMeta'
 import GameMeta from '@/components/GameMeta.vue'
 import { i18n } from '@/i18n'
 
@@ -41,5 +41,34 @@ describe('GameMeta', () => {
     const wrapper = mount(GameMeta, { props: {}, global: { plugins: [i18n] } })
 
     expect(wrapper.find('.meta').exists()).toBe(false)
+  })
+})
+
+describe('statsWithExpansions and fitsPlayers', () => {
+  const game = (
+    id: string,
+    min: number | null,
+    max: number | null,
+    base: string | null = null,
+  ) => ({
+    id,
+    base_game_id: base,
+    min_players: min,
+    max_players: max,
+    has_campaign: false,
+  })
+
+  it('widens the base game with its expansions', () => {
+    const root = game('root', 2, 4)
+    const stats = statsWithExpansions([root], [root, game('exp', 1, 6, 'root')])
+
+    expect(stats.root).toEqual({ minPlayers: 1, maxPlayers: 6, hasCampaign: false })
+  })
+
+  it('does not rule out a game whose player count BGG does not know', () => {
+    expect(fitsPlayers({ minPlayers: null, maxPlayers: null }, 5)).toBe(true)
+    expect(fitsPlayers({ minPlayers: 2, maxPlayers: null }, 5)).toBe(true)
+    expect(fitsPlayers({ minPlayers: 2, maxPlayers: 4 }, 5)).toBe(false)
+    expect(fitsPlayers({ minPlayers: 2, maxPlayers: 4 }, 1)).toBe(false)
   })
 })

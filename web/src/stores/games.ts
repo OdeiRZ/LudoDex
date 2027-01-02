@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { apiClient, LONG_REQUEST_TIMEOUT_MS } from '@/lib/api'
-import { takeBootstrap } from '@/lib/bootstrap'
+import { discardBootstrap, takeBootstrap } from '@/lib/bootstrap'
 import { usePlaysStore } from './plays'
 
 export interface Game {
@@ -115,6 +115,15 @@ interface GamesState {
   loadError: boolean
 }
 
+// Sube con cada cambio hecho en la colección. Una lista pedida ANTES del cambio y que llega
+// después no lo trae: se vuelve a pedir, en vez de hacer desaparecer el juego recién añadido.
+let changes = 0
+
+function collectionChanged(): void {
+  changes++
+  discardBootstrap('games')
+}
+
 export const useGamesStore = defineStore('games', {
   state: (): GamesState => ({
     collection: [],
@@ -134,7 +143,11 @@ export const useGamesStore = defineStore('games', {
     // fast Dashboard -> Picker -> Dashboard navigation) can fire its own
     // concurrent request before then (found via a caching audit, not
     // reported directly).
-    async fetchAll() {
+    //
+    // `changed`: la colección ha cambiado en el servidor sin pasar por este store (una
+    // importación), así que no vale lo ya pedido ni lo que siga en camino.
+    async fetchAll({ changed = false } = {}) {
+      if (changed) collectionChanged()
       if (this.loading) return
       this.loading = true
       this.loadError = false
@@ -142,8 +155,9 @@ export const useGamesStore = defineStore('games', {
       try {
         // Atajo: la petición de arranque (lib/bootstrap.ts) ya trae la colección y los
         // catálogos. Sin ella (no se pidió, falló o ya se usó) se piden como siempre.
+        let before = changes
         const bootstrap = await takeBootstrap('games')
-        if (bootstrap) {
+        if (bootstrap && before === changes) {
           this.collection = bootstrap.games
           this.mechanicOptions = bootstrap.mechanics.map((item) => item.name)
           this.categoryOptions = bootstrap.categories.map((item) => item.name)
@@ -151,12 +165,17 @@ export const useGamesStore = defineStore('games', {
           return
         }
 
-        const [gamesResponse, mechanicsResponse, categoriesResponse] = await Promise.all([
-          apiClient.get('/games'),
-          apiClient.get('/mechanics'),
-          apiClient.get('/categories'),
-        ])
+        let responses
+        do {
+          before = changes
+          responses = await Promise.all([
+            apiClient.get('/games'),
+            apiClient.get('/mechanics'),
+            apiClient.get('/categories'),
+          ])
+        } while (before !== changes)
 
+        const [gamesResponse, mechanicsResponse, categoriesResponse] = responses
         this.collection = gamesResponse.data.data
         this.mechanicOptions = mechanicsResponse.data.data.map((item: Catalog) => item.name)
         this.categoryOptions = categoriesResponse.data.data.map((item: Catalog) => item.name)
@@ -195,11 +214,13 @@ export const useGamesStore = defineStore('games', {
 
     async createGame(payload: UserGamePayload) {
       const { data } = await apiClient.post('/games', payload)
+      collectionChanged()
       this.collection.unshift(data.data)
     },
 
     async updateGame(userGameId: string, payload: UserGamePayload) {
       const { data } = await apiClient.put(`/games/${userGameId}`, payload)
+      collectionChanged()
       const index = this.collection.findIndex((entry) => entry.id === userGameId)
 
       if (index !== -1) {
@@ -209,6 +230,7 @@ export const useGamesStore = defineStore('games', {
 
     async deleteGame(userGameId: string) {
       await apiClient.delete(`/games/${userGameId}`)
+      collectionChanged()
       this.collection = this.collection.filter((entry) => entry.id !== userGameId)
     },
 
@@ -217,6 +239,7 @@ export const useGamesStore = defineStore('games', {
      * and other users' collections are untouched. */
     async clearCollection() {
       await apiClient.delete('/games')
+      collectionChanged()
       this.collection = []
     },
 

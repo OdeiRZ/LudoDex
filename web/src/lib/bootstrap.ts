@@ -152,6 +152,15 @@ export async function takeBootstrap(slice: BootstrapSlice): Promise<BootstrapDat
   return loaded.body
 }
 
+/**
+ * Esa parte de la respuesta de arranque ya no vale: se ha cambiado algo en el servidor después de
+ * pedirla (un juego añadido, una importación). Sin esto, quien abría la app en /import e importaba
+ * su colección volvía a ver la de antes: el siguiente fetch "pedía" y recibía la guardada.
+ */
+export function discardBootstrap(slice: BootstrapSlice): void {
+  void pending?.then((loaded) => loaded?.taken.add(slice))
+}
+
 /** Olvida la petición en curso y, al cerrar sesión, también la copia guardada. */
 export function resetBootstrap(clearStored = true): void {
   pending = null

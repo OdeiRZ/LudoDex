@@ -28,6 +28,10 @@ interface FriendDetailState {
   playsStats: PlaysStats | null
 }
 
+// Sube cada vez que se cambia de amigo: una respuesta que llega con otra generación es de alguien
+// que ya no está en pantalla, y se pintaba su colección bajo el nombre del que sí.
+let generation = 0
+
 export const useFriendDetailStore = defineStore('friendDetail', {
   state: (): FriendDetailState => ({
     friendId: null,
@@ -58,8 +62,16 @@ export const useFriendDetailStore = defineStore('friendDetail', {
      * showing while the new ones load. */
     resetIfDifferentFriend(friendId: number) {
       if (this.friendId === friendId) return
+      generation++
       this.$reset()
       this.friendId = friendId
+    },
+
+    /** Dice si lo que se pida ahora sigue siendo del amigo en pantalla cuando llegue. También deja
+     * de serlo al cerrar la sesión ($reset() deja friendId a null). */
+    currentGuard(friendId: number): () => boolean {
+      const own = generation
+      return () => own === generation && this.friendId === friendId
     },
 
     /** A 404 here means the friendship no longer exists (e.g. this
@@ -71,7 +83,7 @@ export const useFriendDetailStore = defineStore('friendDetail', {
      * doesn't itself learn about this 404, so it never had a reason to
      * drop the stale entry on its own. */
     markNotFound(friendId: number) {
-      this.notFound = true
+      if (this.friendId === friendId) this.notFound = true
 
       const friends = useFriendsStore()
       friends.friends = friends.friends.filter((entry) => entry.user.id !== friendId)
@@ -79,10 +91,12 @@ export const useFriendDetailStore = defineStore('friendDetail', {
 
     async fetchCollection(friendId: number) {
       this.resetIfDifferentFriend(friendId)
+      const isCurrent = this.currentGuard(friendId)
       this.collectionLoading = true
       this.collectionError = false
       try {
         const { data } = await apiClient.get(`/friends/${friendId}/games`)
+        if (!isCurrent()) return
         this.friend = data.data.friend
         this.shared = data.data.shared
         this.mineOnly = data.data.mine_only
@@ -102,6 +116,8 @@ export const useFriendDetailStore = defineStore('friendDetail', {
         // 403 and not 404).
         if (isAxiosError(err) && err.response?.status === 404) {
           this.markNotFound(friendId)
+        } else if (!isCurrent()) {
+          return
         } else if (isAxiosError(err) && err.response?.status === 403) {
           this.activityHidden = true
         } else {
@@ -113,19 +129,21 @@ export const useFriendDetailStore = defineStore('friendDetail', {
           this.collectionError = true
         }
       } finally {
-        this.collectionLoading = false
+        if (isCurrent()) this.collectionLoading = false
       }
     },
 
     async fetchPlays(friendId: number, page = 1) {
       this.resetIfDifferentFriend(friendId)
       if (this.playsLoading) return
+      const isCurrent = this.currentGuard(friendId)
       this.playsLoading = true
       this.playsError = false
       try {
         const { data } = await apiClient.get(`/friends/${friendId}/plays`, {
           params: { page, search: this.playsSearch },
         })
+        if (!isCurrent()) return
         this.friend = this.friend ?? data.friend
         this.plays = page === 1 ? data.data : [...this.plays, ...data.data]
         this.playsCurrentPage = data.meta.current_page
@@ -136,6 +154,8 @@ export const useFriendDetailStore = defineStore('friendDetail', {
         // and 404 (notFound) are kept separate.
         if (isAxiosError(err) && err.response?.status === 404) {
           this.markNotFound(friendId)
+        } else if (!isCurrent()) {
+          return
         } else if (isAxiosError(err) && err.response?.status === 403) {
           this.activityHidden = true
         } else {
@@ -145,10 +165,10 @@ export const useFriendDetailStore = defineStore('friendDetail', {
           this.playsError = true
         }
       } finally {
-        this.playsLoading = false
+        if (isCurrent()) this.playsLoading = false
       }
 
-      if (this.playsSearchDirty) {
+      if (isCurrent() && this.playsSearchDirty) {
         this.playsSearchDirty = false
         await this.fetchPlays(friendId, 1)
       }
@@ -171,12 +191,17 @@ export const useFriendDetailStore = defineStore('friendDetail', {
     },
 
     async fetchPlaysStats(friendId: number) {
+      this.resetIfDifferentFriend(friendId)
+      const isCurrent = this.currentGuard(friendId)
       try {
         const { data } = await apiClient.get(`/friends/${friendId}/plays/stats`)
+        if (!isCurrent()) return
         this.playsStats = data.data
       } catch (err) {
         if (isAxiosError(err) && err.response?.status === 404) {
           this.markNotFound(friendId)
+        } else if (!isCurrent()) {
+          return
         } else if (isAxiosError(err) && err.response?.status === 403) {
           this.activityHidden = true
         } else {

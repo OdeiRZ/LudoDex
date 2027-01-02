@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { usePlaysStore, type Play } from '@/stores/plays'
 import { useToastStore } from '@/stores/toast'
 import { useFeedback } from '@/composables/useFeedback'
+import { requestErrorMessage } from '@/lib/errors'
 import { FALLBACK_ICON_URL } from '@/lib/assets'
 import { getLocale } from '@/i18n'
 import { formatDuration, groupPlaysByMonth, playDate, type PlayMonthGroup } from '@/lib/playFormat'
@@ -99,11 +100,15 @@ async function onReimportConfirm() {
     const result = await plays.importPlays(reimportUsername.value, reimportFull.value)
     await Promise.all([plays.fetchPage(1), plays.fetchStats()])
     reimportPanelOpen.value = false
+    const removed = result.removed_count ?? 0
     toast.show(
-      t('importBgg.playsCompleted', { count: result.imported_count }, result.imported_count),
+      [
+        t('importBgg.playsCompleted', { count: result.imported_count }, result.imported_count),
+        ...(removed > 0 ? [t('importBgg.playsRemoved', { count: removed }, removed)] : []),
+      ].join(' '),
     )
-  } catch {
-    reimportError.value = t('importBgg.playsGenericError')
+  } catch (err) {
+    reimportError.value = requestErrorMessage(err, t('importBgg.playsGenericError'))
   } finally {
     reimporting.value = false
   }
@@ -503,8 +508,7 @@ onMounted(() => {
       {{ $t('plays.empty') }}<br />
       <RouterLink :to="{ name: 'import-bgg', query: { tab: 'plays' } }">{{
         $t('plays.importLink')
-      }}</RouterLink
-      >.
+      }}</RouterLink>.
     </p>
 
     <p v-else-if="plays.entries.length === 0" class="empty-state">

@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { isAxiosError } from 'axios'
 import { apiClient } from '@/lib/api'
 import { getLocale } from '@/i18n'
+import { fitsPlayers, statsWithExpansions, type EffectiveStats } from '@/lib/gameMeta'
 import GameCard from '@/components/GameCard.vue'
 import GameMeta from '@/components/GameMeta.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
@@ -46,6 +47,22 @@ const baseCount = computed(
   () => collection.value?.games.filter((g) => g.base_game_id === null).length ?? 0,
 )
 
+// Igual que el selector de la app: una expansión que amplía el número de jugadores cuenta para su
+// juego base.
+const effectiveStats = computed(() => {
+  const games = collection.value?.games ?? []
+  return statsWithExpansions(
+    games.filter((game) => game.base_game_id === null),
+    games,
+  )
+})
+
+function statsOf(game: Game): Pick<EffectiveStats, 'minPlayers' | 'maxPlayers'> {
+  return (
+    effectiveStats.value[game.id] ?? { minPlayers: game.min_players, maxPlayers: game.max_players }
+  )
+}
+
 const visible = computed(() => {
   const needle = search.value.trim().toLowerCase()
   return (collection.value?.games ?? []).filter((game) => {
@@ -54,9 +71,7 @@ const visible = computed(() => {
     // v-model.number deja '' (no null) al vaciar el campo: '' < min es verdadero para
     // todos los juegos y se ocultaban todos. Solo cuenta si hay un número.
     if (typeof players.value === 'number' && Number.isFinite(players.value)) {
-      const min = game.min_players ?? 1
-      const max = game.max_players ?? min
-      if (players.value < min || players.value > max) return false
+      if (!fitsPlayers(statsOf(game), players.value)) return false
     }
     return true
   })
@@ -123,8 +138,8 @@ function formatDate(iso: string): string {
             <GameMeta
               class="game-meta"
               :year="game.year_published"
-              :min-players="game.min_players"
-              :max-players="game.max_players"
+              :min-players="statsOf(game).minPlayers"
+              :max-players="statsOf(game).maxPlayers"
               :min-minutes="game.min_playtime_minutes"
               :max-minutes="game.max_playtime_minutes"
             />

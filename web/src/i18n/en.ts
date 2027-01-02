@@ -1,5 +1,9 @@
 export default {
   common: {
+    networkError: 'Cannot reach the server. Check your connection and try again.',
+    tooManyRequests: 'Too many attempts in a row. Wait a minute and try again.',
+    serverError:
+      'The server is not responding right now. It may be waking up: try again in half a minute.',
     save: 'Save',
     saving: 'Saving…',
     loading: 'Loading…',
@@ -411,8 +415,10 @@ export default {
     playsGenericError: "Couldn't import your plays.",
     playsFullLabel: 'Reimport full history',
     playsFullHint:
-      "Also fetches old-dated plays that an ordinary reimport won't check again (can take longer).",
+      "Also fetches old-dated plays that an ordinary reimport won't check again and removes the ones you deleted on BGG (can take longer).",
     playsCompleted: '{count} play imported. | {count} plays imported.',
+    playsRemoved:
+      '{count} play removed because it is no longer on BGG. | {count} plays removed because they are no longer on BGG.',
     viewPlays: 'View your plays',
   },
   plays: {

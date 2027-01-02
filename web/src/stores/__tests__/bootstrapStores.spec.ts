@@ -152,4 +152,40 @@ describe('stores reading the bootstrap request', () => {
 
     expect(localStorage.getItem('ludodex.bootstrap')).toBeNull()
   })
+
+  it('asks for the collection again after an import, not the one fetched at startup', async () => {
+    prefetchBootstrap()
+    await Promise.resolve()
+    const imported = makeEntry({ name: 'Recién importado' })
+    vi.mocked(apiClient.get).mockImplementation(((url: string) =>
+      Promise.resolve({ data: { data: url === '/games' ? [imported] : [] } })) as never)
+    const games = useGamesStore()
+
+    await games.fetchAll({ changed: true })
+
+    expect(games.collection.map((entry) => entry.game.name)).toEqual(['Recién importado'])
+  })
+
+  it('does not lose a game added while the list was still on its way', async () => {
+    resetBootstrap()
+    const added = makeEntry({ name: 'Añadido' })
+    const answers = [[], [added]]
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    vi.mocked(apiClient.get).mockImplementation((async (url: string) => {
+      if (url !== '/games') return { data: { data: [] } }
+      const answer = answers.shift()
+      if (answers.length === 1) await gate
+      return { data: { data: answer } }
+    }) as never)
+    vi.mocked(apiClient.post).mockResolvedValue({ data: { data: added } })
+    const games = useGamesStore()
+
+    const loading = games.fetchAll()
+    await games.createGame({} as never)
+    release()
+    await loading
+
+    expect(games.collection.map((entry) => entry.game.name)).toEqual(['Añadido'])
+  })
 })

@@ -94,11 +94,17 @@ export const useAuthStore = defineStore('auth', {
       this.setSession(data.user, data.token)
     },
 
-    async logout() {
-      try {
-        await apiClient.post('/logout')
-      } finally {
-        this.clearSession()
+    // La sesión de este dispositivo se cierra al momento, haya o no conexión; el aviso al
+    // servidor (que revoca el token) va aparte, con el token que se acaba de borrar. Antes se
+    // esperaba la respuesta: sin red o con la API despertando, el botón parecía no hacer nada.
+    logout() {
+      const token = this.token
+      this.clearSession()
+
+      if (token) {
+        void apiClient
+          .post('/logout', null, { headers: { Authorization: `Bearer ${token}` } })
+          .catch(() => {})
       }
     },
 

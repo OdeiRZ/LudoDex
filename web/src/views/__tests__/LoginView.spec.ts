@@ -88,4 +88,16 @@ describe('LoginView', () => {
     const link = wrapper.get('a.forgot-link')
     expect(link.attributes('href')).toBe('/forgot-password')
   })
+
+  it('blames the connection, not the password, when the server cannot be reached', async () => {
+    const { wrapper, store } = await mountLogin()
+    vi.spyOn(store, 'login').mockRejectedValue({ isAxiosError: true })
+
+    await wrapper.find('#email').setValue('odei@example.com')
+    await wrapper.find('#password').setValue('secreto123')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.find('[role="alert"]').text()).toContain('No hay conexión con el servidor')
+  })
 })

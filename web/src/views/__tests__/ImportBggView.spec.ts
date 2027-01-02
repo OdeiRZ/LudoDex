@@ -529,6 +529,29 @@ describe('ImportBggView', () => {
     expect(wrapper.text()).not.toContain('1 partidas importadas.')
   })
 
+  it('shows the reason given by the API when importing plays fails', async () => {
+    const { wrapper, playsStore } = mountImport()
+    vi.spyOn(playsStore, 'importPlays').mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 422, data: { message: 'Ese usuario no existe en BGG.' } },
+    })
+
+    await submitPlaysUsername(wrapper)
+
+    expect(wrapper.find('[role="alert"]').text()).toContain('Ese usuario no existe en BGG.')
+  })
+
+  it('says how many plays a full reimport removed', async () => {
+    const { wrapper, playsStore } = mountImport()
+    vi.spyOn(playsStore, 'importPlays').mockResolvedValue({ imported_count: 9, removed_count: 2 })
+    vi.spyOn(playsStore, 'fetchPage').mockResolvedValue()
+    vi.spyOn(playsStore, 'fetchStats').mockResolvedValue()
+
+    await submitPlaysUsername(wrapper)
+
+    expect(wrapper.text()).toContain('2 partidas quitadas porque ya no están en BGG.')
+  })
+
   it('shows a generic error when importing plays fails', async () => {
     const { wrapper, playsStore } = mountImport()
     vi.spyOn(playsStore, 'importPlays').mockRejectedValue(new Error('network error'))

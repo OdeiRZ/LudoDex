@@ -20,6 +20,7 @@ import GameDetailModal from '@/components/GameDetailModal.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import SkeletonGameCard from '@/components/SkeletonGameCard.vue'
 import { useFeedback } from '@/composables/useFeedback'
+import { fitsPlayers, statsWithExpansions } from '@/lib/gameMeta'
 
 const games = useGamesStore()
 const friends = useFriendsStore()
@@ -311,62 +312,13 @@ const playable = computed(() =>
   pool.value.filter((entry) => entry.status === 'owned' && entry.game.base_game_id === null),
 )
 
-// An owned expansion can extend the player count or add a campaign mode
-// the base game doesn't have on its own - Root's "Ribereños"/
-// "Subterráneos" expansions go from 4 to 6 players, Spirit Island's
-// "Nature Incarnate" adds a campaign mode, and so on. BGG reports these on
-// the expansion's own listing as the new combined range, not as a delta
-// on top of the base game's, so this takes the wider of the two instead of
-// just the base game's own printed numbers. Only expansions actually
-// owned (not wishlisted) count, matching the same "your real shelf" rule
-// the rest of this page already applies - and only fills in whichever
-// value the base game itself has, so a game not in this collection at all
-// (an expansion's own base_game_id pointing outside it) is never touched.
-const effectiveStatsByGameId = computed(() => {
-  const stats: Record<
-    string,
-    { minPlayers: number | null; maxPlayers: number | null; hasCampaign: boolean }
-  > = {}
-
-  for (const { game } of playable.value) {
-    stats[game.id] = {
-      minPlayers: game.min_players,
-      maxPlayers: game.max_players,
-      hasCampaign: game.has_campaign,
-    }
-  }
-
-  for (const entry of pool.value) {
-    const baseId = entry.game.base_game_id
-    const current = baseId !== null ? stats[baseId] : undefined
-
-    if (entry.status !== 'owned' || !current) {
-      continue
-    }
-
-    const expansion = entry.game
-
-    if (
-      expansion.min_players !== null &&
-      (current.minPlayers === null || expansion.min_players < current.minPlayers)
-    ) {
-      current.minPlayers = expansion.min_players
-    }
-
-    if (
-      expansion.max_players !== null &&
-      (current.maxPlayers === null || expansion.max_players > current.maxPlayers)
-    ) {
-      current.maxPlayers = expansion.max_players
-    }
-
-    if (expansion.has_campaign) {
-      current.hasCampaign = true
-    }
-  }
-
-  return stats
-})
+// Con las expansiones que se tienen (no las de la lista de deseos): ver statsWithExpansions().
+const effectiveStatsByGameId = computed(() =>
+  statsWithExpansions(
+    playable.value.map(({ game }) => game),
+    pool.value.filter((entry) => entry.status === 'owned').map(({ game }) => game),
+  ),
+)
 
 // Built from the playable collection itself, not the full catalog
 // (games.categoryOptions): a category only some wishlist/unowned game has
@@ -461,10 +413,7 @@ const filtered = computed(() => {
 
     const stats = effectiveStatsByGameId.value[game.id]
 
-    if (minPlayersFilter !== null) {
-      if (stats.minPlayers !== null && minPlayersFilter < stats.minPlayers) return false
-      if (stats.maxPlayers !== null && minPlayersFilter > stats.maxPlayers) return false
-    }
+    if (minPlayersFilter !== null && !fitsPlayers(stats, minPlayersFilter)) return false
 
     if (maxDurationFilter !== null) {
       // Many games (including some imported straight from BGG) only ever
@@ -813,8 +762,7 @@ const {
       {{ $t('picker.emptyOwned') }}<br />
       <RouterLink :to="{ name: 'add-game' }" @click="feedback.nav()">{{
         $t('picker.addOne')
-      }}</RouterLink
-      >.
+      }}</RouterLink>.
     </p>
     <p v-else-if="filtered.length === 0" class="empty-state">
       {{ $t('picker.noMatches') }}

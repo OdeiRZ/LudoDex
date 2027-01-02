@@ -51,13 +51,8 @@ const isFriendsRoute = computed(() => route.name === 'friends' || route.name ===
 // assert its presence.
 const isDev = import.meta.env.MODE === 'development'
 
-async function onLogout() {
-  try {
-    await auth.logout()
-  } catch {
-    // La sesión local ya está limpia (logout() la borra en su finally); si el
-    // servidor no contestó, el token queda sin revocar allí pero aquí ya no vale.
-  }
+function onLogout() {
+  auth.logout()
   router.push({ name: 'login' })
 }
 

@@ -77,18 +77,22 @@ describe('useAuthStore', () => {
     expect(store.token).toBe('def456')
   })
 
-  it('clears the session on logout even when the API call fails', async () => {
+  it('clears the session on logout at once, without waiting for the API, which may fail', async () => {
     vi.mocked(apiClient.post).mockResolvedValueOnce({ data: { user, token: 'abc123' } })
     const store = useAuthStore()
     await store.login({ email: user.email, password: 'secret' })
 
     vi.mocked(apiClient.post).mockRejectedValueOnce(new Error('network error'))
 
-    await expect(store.logout()).rejects.toThrow('network error')
+    store.logout()
 
     expect(store.user).toBeNull()
     expect(store.token).toBeNull()
     expect(localStorage.getItem('ludodex_token')).toBeNull()
+    // El token ya no está guardado: va a mano para que el servidor lo revoque.
+    expect(apiClient.post).toHaveBeenLastCalledWith('/logout', null, {
+      headers: { Authorization: 'Bearer abc123' },
+    })
   })
 
   it("resets the games, plays and friends stores on logout, so the next account never sees the previous one's data", async () => {

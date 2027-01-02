@@ -26,6 +26,64 @@ describe('useFriendDetailStore', () => {
     vi.mocked(apiClient.get).mockReset()
   })
 
+  describe('switching friends while the previous one is still loading', () => {
+    function deferred<T>() {
+      let resolve!: (value: T) => void
+      const promise = new Promise<T>((done) => (resolve = done))
+      return { promise, resolve }
+    }
+
+    const person = (id: number) => ({
+      id,
+      name: `Friend ${id}`,
+      bgg_username: null,
+      avatar_url: null,
+    })
+
+    it('never shows the collection of one friend under the other', async () => {
+      const first = deferred<unknown>()
+      vi.mocked(apiClient.get).mockImplementation(((url: string) =>
+        url === '/friends/2/games'
+          ? first.promise
+          : Promise.resolve({
+              data: { data: { friend: person(3), shared: [], mine_only: [], theirs_only: [] } },
+            })) as never)
+      const store = useFriendDetailStore()
+
+      const old = store.fetchCollection(2)
+      await store.fetchCollection(3)
+      first.resolve({
+        data: {
+          data: { friend: person(2), shared: [{ id: 'g1' }], mine_only: [], theirs_only: [] },
+        },
+      })
+      await old
+
+      expect(store.friend?.id).toBe(3)
+      expect(store.shared).toEqual([])
+      expect(store.collectionLoading).toBe(false)
+    })
+
+    it('asks for the plays of the new friend even with the old request still pending', async () => {
+      const first = deferred<unknown>()
+      const page = (id: string, friend: number) => ({
+        data: { data: [{ id }], friend: person(friend), meta: { current_page: 1, last_page: 1 } },
+      })
+      vi.mocked(apiClient.get).mockImplementation(((url: string) =>
+        url === '/friends/2/plays' ? first.promise : Promise.resolve(page('b', 3))) as never)
+      const store = useFriendDetailStore()
+
+      const old = store.fetchPlays(2)
+      await store.fetchPlays(3)
+      first.resolve(page('a', 2))
+      await old
+
+      expect(store.plays.map((play) => play.id)).toEqual(['b'])
+      expect(store.friend?.id).toBe(3)
+      expect(store.playsLoading).toBe(false)
+    })
+  })
+
   describe('fetchCollection', () => {
     it('stores friend, shared, mineOnly and theirsOnly, marking itself loaded', async () => {
       const friend = { id: 2, name: 'Friend One', bgg_username: null, avatar_url: null }

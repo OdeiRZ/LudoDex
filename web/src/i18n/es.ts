@@ -1,5 +1,9 @@
 export default {
   common: {
+    networkError: 'No hay conexión con el servidor. Revisa tu internet e inténtalo de nuevo.',
+    tooManyRequests: 'Demasiados intentos seguidos. Espera un minuto y vuelve a probar.',
+    serverError:
+      'El servidor no responde ahora mismo. Puede estar despertando: inténtalo de nuevo en medio minuto.',
     save: 'Guardar',
     saving: 'Guardando…',
     loading: 'Cargando…',
@@ -411,8 +415,10 @@ export default {
     playsGenericError: 'No se han podido importar las partidas.',
     playsFullLabel: 'Reimportar todo el historial',
     playsFullHint:
-      'Trae también partidas con fecha antigua que un reimport normal no vuelve a comprobar (puede tardar más).',
+      'Trae también partidas con fecha antigua que un reimport normal no vuelve a comprobar y quita las que hayas borrado en BGG (puede tardar más).',
     playsCompleted: '{count} partida importada. | {count} partidas importadas.',
+    playsRemoved:
+      '{count} partida quitada porque ya no está en BGG. | {count} partidas quitadas porque ya no están en BGG.',
     viewPlays: 'Ver partidas',
   },
   plays: {

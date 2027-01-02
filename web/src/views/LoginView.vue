@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import PasswordInput from '@/components/PasswordInput.vue'
 import { useSlowRequestHint } from '@/composables/useSlowRequestHint'
+import { connectionErrorMessage } from '@/lib/errors'
 import { safeRedirect } from '@/lib/safeRedirect'
 
 const router = useRouter()
@@ -28,8 +29,8 @@ async function onSubmit() {
     // Vuelve adonde iba antes de que le pidieran iniciar sesión (ver el guard del router).
     const redirect = safeRedirect(route.query.redirect)
     router.push(redirect ?? { name: 'dashboard' })
-  } catch {
-    error.value = t('auth.login.error')
+  } catch (err) {
+    error.value = connectionErrorMessage(err) ?? t('auth.login.error')
   } finally {
     submitting.value = false
   }

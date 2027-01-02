@@ -21,8 +21,14 @@ export function storeToken(token: string): void {
   localStorage.setItem(TOKEN_STORAGE_KEY, token)
 }
 
+let sessionRequests = new AbortController()
+
+/** Además de olvidar el token, cancela lo que siga en camino: la respuesta llegaba después de
+ * vaciar los stores y los volvía a llenar con los datos de la cuenta que acababa de salir. */
 export function clearStoredToken(): void {
   localStorage.removeItem(TOKEN_STORAGE_KEY)
+  sessionRequests.abort()
+  sessionRequests = new AbortController()
 }
 
 // Axios no tiene tiempo máximo por defecto: una conexión que se queda muerta
@@ -40,6 +46,8 @@ export const apiClient = axios.create({
 })
 
 apiClient.interceptors.request.use((config) => {
+  config.signal ??= sessionRequests.signal
+
   const token = getStoredToken()
 
   if (token) {
@@ -82,7 +90,15 @@ apiClient.interceptors.response.use(
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (axios.isAxiosError(error) && error.response?.status === 401 && getStoredToken() !== null) {
+    const token = getStoredToken()
+    // Solo si el rechazado es el token de ahora: el aviso de salida de la sesión anterior (o una
+    // respuesta suya que llega tarde) no puede cerrar la que se acaba de abrir.
+    if (
+      axios.isAxiosError(error) &&
+      error.response?.status === 401 &&
+      token !== null &&
+      error.config?.headers?.Authorization === `Bearer ${token}`
+    ) {
       useAuthStore().clearSession()
       useToastStore().show(i18n.global.t('auth.sessionExpired'), 'error')
       router.push({ name: 'login' })

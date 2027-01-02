@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { isAxiosError } from 'axios'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import { connectionErrorMessage } from '@/lib/errors'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import { useSlowRequestHint } from '@/composables/useSlowRequestHint'
 
@@ -25,7 +26,9 @@ async function onSubmit() {
     if (isAxiosError(err) && err.response?.status === 422) {
       errors.value = err.response.data.errors
     } else {
-      errors.value = { general: [t('auth.forgotPassword.genericError')] }
+      errors.value = {
+        general: [connectionErrorMessage(err) ?? t('auth.forgotPassword.genericError')],
+      }
     }
   } finally {
     submitting.value = false

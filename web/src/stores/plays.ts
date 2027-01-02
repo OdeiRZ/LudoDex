@@ -20,6 +20,8 @@ export interface Play {
 
 export interface PlaysImportResult {
   imported_count: number
+  /** Solo en una importación completa: las que ya no estaban en BGG. */
+  removed_count?: number
 }
 
 export interface PlaysStats {

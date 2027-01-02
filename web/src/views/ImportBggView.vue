@@ -8,6 +8,7 @@ import { useGamesStore, type BggImportStatus, type BggCsvImportResult } from '@/
 import { usePlaysStore, type PlaysImportResult } from '@/stores/plays'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import { useFeedback } from '@/composables/useFeedback'
+import { requestErrorMessage } from '@/lib/errors'
 
 const auth = useAuthStore()
 const games = useGamesStore()
@@ -75,7 +76,7 @@ function handleResult(result: BggImportStatus) {
   // toast, así que necesita su propia llamada explícita.
   if (result.status === 'completed') {
     feedback.success()
-    games.fetchAll()
+    games.fetchAll({ changed: true })
   } else if (result.status === 'failed') {
     feedback.error()
   }
@@ -127,7 +128,7 @@ async function attemptStart(usernameValue: string) {
   } catch (err) {
     if (isAxiosError(err) && err.response) {
       phase.value = 'failed'
-      errorMessage.value = t('importBgg.genericStartError')
+      errorMessage.value = requestErrorMessage(err, t('importBgg.genericStartError'))
       return
     }
 
@@ -170,9 +171,9 @@ async function onCsvSubmit() {
 
   try {
     csvResult.value = await games.importBggCsv(csvFile.value)
-    games.fetchAll()
-  } catch {
-    csvErrorMessage.value = t('importBgg.csvGenericError')
+    games.fetchAll({ changed: true })
+  } catch (err) {
+    csvErrorMessage.value = requestErrorMessage(err, t('importBgg.csvGenericError'))
   } finally {
     csvSubmitting.value = false
   }
@@ -201,8 +202,8 @@ async function onPlaysSubmit() {
     // unrelated full reload (found via a caching audit, not reported
     // directly).
     await Promise.all([plays.fetchPage(1), plays.fetchStats()])
-  } catch {
-    playsErrorMessage.value = t('importBgg.playsGenericError')
+  } catch (err) {
+    playsErrorMessage.value = requestErrorMessage(err, t('importBgg.playsGenericError'))
   } finally {
     playsSubmitting.value = false
   }
@@ -425,6 +426,15 @@ onMounted(() => {
                 'importBgg.playsCompleted',
                 { count: playsResult.imported_count },
                 playsResult.imported_count,
+              )
+            }}
+          </p>
+          <p v-if="playsResult.removed_count">
+            {{
+              $t(
+                'importBgg.playsRemoved',
+                { count: playsResult.removed_count },
+                playsResult.removed_count,
               )
             }}
           </p>
