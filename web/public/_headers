@@ -10,6 +10,8 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   Referrer-Policy: strict-origin-when-cross-origin
   X-Content-Type-Options: nosniff
+  # Que una página que abra la app en otra ventana (o que la app abra) no pueda tocarla.
+  Cross-Origin-Opener-Policy: same-origin
 
 # Los ficheros de assets/ llevan un hash en el nombre: nunca cambian, así que se
 # guardan un año sin volver a preguntar (antes se revalidaban en cada visita).

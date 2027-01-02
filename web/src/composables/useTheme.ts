@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { storage } from '@/lib/storage'
 
 export type Theme = 'light' | 'dark'
 
@@ -35,7 +36,7 @@ const THEME_COLOR: Record<Theme, string> = {
 function apply(value: Theme) {
   theme.value = value
   document.documentElement.setAttribute('data-theme', value)
-  localStorage.setItem(STORAGE_KEY, value)
+  storage.setItem(STORAGE_KEY, value)
 
   // #theme-color-override has no `media` attribute, so it wins over the
   // two prefers-color-scheme tags in index.html regardless of the OS

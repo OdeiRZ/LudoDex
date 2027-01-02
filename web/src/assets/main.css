@@ -306,7 +306,7 @@ friend gets checked. */
 }
 
 .badge-primary {
-  background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
   color: var(--color-primary-hover);
 }
 

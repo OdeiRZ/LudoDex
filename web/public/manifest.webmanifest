@@ -1,4 +1,5 @@
 {
+  "id": "/",
   "name": "LudoDex",
   "short_name": "LudoDex",
   "description": "Inventario virtual de juegos de mesa y selector de a qué jugar.",
@@ -8,6 +9,12 @@
   "background_color": "#0f172a",
   "theme_color": "#0f172a",
   "lang": "es",
+  "categories": ["games", "entertainment", "utilities"],
+  "shortcuts": [
+    { "name": "¿A qué jugamos?", "url": "/picker" },
+    { "name": "Partidas", "url": "/plays" },
+    { "name": "Añadir juego", "url": "/games/new" }
+  ],
   "icons": [
     {
       "src": "/icons/icon-192.png",

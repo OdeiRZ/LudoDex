@@ -1,0 +1,3 @@
+# Sin este fichero, Cloudflare Pages respondía aquí con el HTML de la app.
+User-agent: *
+Allow: /

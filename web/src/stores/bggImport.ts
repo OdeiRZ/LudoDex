@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { i18n } from '@/i18n'
 import { requestErrorMessage } from '@/lib/errors'
 import { useGamesStore, type BggImportStatus } from '@/stores/games'
+import { storage } from '@/lib/storage'
 
 const POLL_INTERVAL_MS = 3000
 
@@ -49,7 +50,7 @@ export const useBggImportStore = defineStore('bggImport', {
     resume() {
       if (this.phase === 'pending') return
 
-      const pendingId = localStorage.getItem(PENDING_IMPORT_KEY)
+      const pendingId = storage.getItem(PENDING_IMPORT_KEY)
       if (!pendingId) return
 
       this.cancel()
@@ -102,7 +103,7 @@ export const useBggImportStore = defineStore('bggImport', {
         const status = isAxiosError(err) ? err.response?.status : undefined
 
         if (status === 403 || status === 404) {
-          localStorage.removeItem(PENDING_IMPORT_KEY)
+          storage.removeItem(PENDING_IMPORT_KEY)
           this.phase = 'failed'
           this.errorMessage = i18n.global.t('importBgg.genericFailedError')
           return
@@ -116,12 +117,12 @@ export const useBggImportStore = defineStore('bggImport', {
       if (current !== run) return
 
       if (result.status === 'pending') {
-        localStorage.setItem(PENDING_IMPORT_KEY, result.id)
+        storage.setItem(PENDING_IMPORT_KEY, result.id)
         this.schedule(() => void this.poll(result.id, current), current)
         return
       }
 
-      localStorage.removeItem(PENDING_IMPORT_KEY)
+      storage.removeItem(PENDING_IMPORT_KEY)
       this.importedCount = result.imported_count
       this.removedCount = result.removed_count ?? null
       this.errorMessage = result.error_message

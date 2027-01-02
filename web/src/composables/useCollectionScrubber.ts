@@ -1,6 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, type ComputedRef, type Ref } from 'vue'
 import type { GameSortCriterion } from '@/lib/gameSort'
 import type { UserGame } from '@/stores/games'
+import { storage } from '@/lib/storage'
 
 // An iOS-Contacts-style strip for jumping around a long collection
 // instead of scrolling through it by hand - one set of buckets per sort
@@ -44,7 +45,7 @@ interface ScrubberPosition {
 }
 
 function loadStoredPosition(): ScrubberPosition | null {
-  const raw = localStorage.getItem(POSITION_STORAGE_KEY)
+  const raw = storage.getItem(POSITION_STORAGE_KEY)
   if (raw === null) return null
 
   try {
@@ -280,7 +281,7 @@ export function useCollectionScrubber(options: UseCollectionScrubberOptions) {
 
   function persistPosition(position: ScrubberPosition) {
     customPosition.value = position
-    localStorage.setItem(POSITION_STORAGE_KEY, JSON.stringify(position))
+    storage.setItem(POSITION_STORAGE_KEY, JSON.stringify(position))
   }
 
   // Offset between the pointer and the strip's own top-left corner at drag
@@ -319,7 +320,7 @@ export function useCollectionScrubber(options: UseCollectionScrubberOptions) {
   // only way back short of clearing localStorage by hand otherwise.
   function resetHandlePosition() {
     customPosition.value = null
-    localStorage.removeItem(POSITION_STORAGE_KEY)
+    storage.removeItem(POSITION_STORAGE_KEY)
   }
 
   // A position saved from a wider window would otherwise strand the strip

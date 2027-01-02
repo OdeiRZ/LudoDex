@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { storage } from '@/lib/storage'
 
 const STORAGE_KEY = 'ludodex-collection-density'
 
@@ -11,12 +12,12 @@ export type Density = 'comfortable' | 'compact'
 // time the other one loads.
 export function useCollectionDensity() {
   const density = ref<Density>(
-    localStorage.getItem(STORAGE_KEY) === 'compact' ? 'compact' : 'comfortable',
+    storage.getItem(STORAGE_KEY) === 'compact' ? 'compact' : 'comfortable',
   )
 
   function toggle() {
     density.value = density.value === 'compact' ? 'comfortable' : 'compact'
-    localStorage.setItem(STORAGE_KEY, density.value)
+    storage.setItem(STORAGE_KEY, density.value)
   }
 
   return { density, toggle }

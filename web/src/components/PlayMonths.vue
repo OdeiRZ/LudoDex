@@ -3,8 +3,9 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Play } from '@/stores/plays'
 import { getLocale } from '@/i18n'
-import { FALLBACK_ICON_URL } from '@/lib/assets'
 import { formatDuration, groupPlaysByMonth, playDate, type PlayMonthGroup } from '@/lib/playFormat'
+
+import GameThumb from '@/components/GameThumb.vue'
 
 // La lista de partidas, propias o de un amigo. Lo que se pueda hacer con cada una (editarla,
 // borrarla) lo pone quien la usa en `actions`.
@@ -58,15 +59,7 @@ function monthTotal(group: PlayMonthGroup): string {
             :title="$t('picker.viewDetails')"
             @click="$emit('details', play)"
           >
-            <img
-              v-if="play.game.image_url"
-              :src="play.game.image_url"
-              alt=""
-              class="play-cover"
-              loading="lazy"
-              decoding="async"
-            />
-            <img v-else :src="FALLBACK_ICON_URL" alt="" class="play-cover play-cover-fallback" />
+            <GameThumb :game="play.game" class="play-cover" />
           </button>
 
           <div class="play-info">
@@ -219,22 +212,7 @@ the row, same as before it became clickable, not as a distinct button. */
   cursor: pointer;
 }
 
-/* 56px (up from 40px, asked for directly) - same size already used for
-compact-mode covers elsewhere in the app (GameCard.vue), rather than a
-number picked just for this row. */
-/* display: block is the fix - an <img> is inline by default, so without
-this it sits on its container's own text baseline, leaving a ~6px
-descender gap below it (the classic "mystery space under an image"
-CSS quirk) - .play-cover-button ended up 62px tall instead of the
-image's real 56px because of it, which is what read as extra padding
-specifically below the cover in each row. */
 .play-cover {
-  display: block;
-  width: 56px;
-  height: 56px;
-  object-fit: cover;
-  border-radius: var(--radius-sm);
-  flex-shrink: 0;
   transition:
     transform 0.15s ease,
     box-shadow 0.15s ease;
@@ -248,13 +226,6 @@ without it. */
 .play-cover-button:hover .play-cover {
   transform: scale(1.08);
   box-shadow: var(--shadow-card-hover);
-}
-
-.play-cover-fallback {
-  object-fit: contain;
-  padding: var(--space-1);
-  opacity: 0.4;
-  background: var(--color-surface-hover);
 }
 
 .play-info {

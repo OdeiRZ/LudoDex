@@ -14,6 +14,8 @@ export interface Session {
 
 let counter = 0
 
+export const PASSWORD = 'prueba-e2e-123'
+
 export async function createSession(
   request: APIRequestContext,
   name = 'Jugador E2E',
@@ -24,8 +26,8 @@ export async function createSession(
     data: {
       name,
       email,
-      password: 'prueba-e2e-123',
-      password_confirmation: 'prueba-e2e-123',
+      password: PASSWORD,
+      password_confirmation: PASSWORD,
       device_name: 'e2e',
     },
     headers: { Accept: 'application/json' },

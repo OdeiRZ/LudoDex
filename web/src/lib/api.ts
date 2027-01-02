@@ -4,6 +4,7 @@ import { requestFailedWithoutResponse, requestStarted, responseArrived } from '@
 import router from '@/router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
+import { storage } from '@/lib/storage'
 
 // Token lives in localStorage (not an httpOnly cookie): the SPA and the API
 // are on different domains with free-tier hosting, so cookie-based Sanctum
@@ -14,11 +15,11 @@ import { useToastStore } from '@/stores/toast'
 const TOKEN_STORAGE_KEY = 'ludodex_token'
 
 export function getStoredToken(): string | null {
-  return localStorage.getItem(TOKEN_STORAGE_KEY)
+  return storage.getItem(TOKEN_STORAGE_KEY)
 }
 
 export function storeToken(token: string): void {
-  localStorage.setItem(TOKEN_STORAGE_KEY, token)
+  storage.setItem(TOKEN_STORAGE_KEY, token)
 }
 
 let sessionRequests = new AbortController()
@@ -26,7 +27,7 @@ let sessionRequests = new AbortController()
 /** Además de olvidar el token, cancela lo que siga en camino: la respuesta llegaba después de
  * vaciar los stores y los volvía a llenar con los datos de la cuenta que acababa de salir. */
 export function clearStoredToken(): void {
-  localStorage.removeItem(TOKEN_STORAGE_KEY)
+  storage.removeItem(TOKEN_STORAGE_KEY)
   sessionRequests.abort()
   sessionRequests = new AbortController()
 }

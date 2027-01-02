@@ -10,6 +10,7 @@ import { useGamesStore } from './games'
 import { useListFiltersStore } from './listFilters'
 import { usePlaysStore } from './plays'
 import { useShareLinkStore } from './shareLink'
+import { storage } from '@/lib/storage'
 
 export interface User {
   id: number
@@ -232,7 +233,7 @@ export const useAuthStore = defineStore('auth', {
       useListFiltersStore().$reset()
       useFriendDetailStore().$reset()
       try {
-        localStorage.removeItem('ludodex_pending_bgg_import')
+        storage.removeItem('ludodex_pending_bgg_import')
       } catch {
         // sin acceso al almacenamiento: nada que limpiar
       }

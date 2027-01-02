@@ -6,6 +6,7 @@ import TagInput from '@/components/TagInput.vue'
 import { useGamesStore } from '@/stores/games'
 import { getLocale } from '@/i18n'
 import { requestErrorMessage } from '@/lib/errors'
+import { compareNames } from '@/lib/gameSort'
 import { translateCategory, normalizeCategory } from '@/i18n/bggCategories'
 import { translateMechanic, normalizeMechanic } from '@/i18n/bggMechanics'
 
@@ -56,7 +57,7 @@ const translateCategoryLabel = (value: string) => translateCategory(value, local
 const baseGameOptions = computed(() =>
   [...new Map(games.collection.map((entry) => [entry.game.id, entry.game])).values()]
     .filter((game) => game.id !== props.currentGameId && game.base_game_id === null)
-    .sort((a, b) => a.name.localeCompare(b.name)),
+    .sort((a, b) => compareNames(a.name, b.name)),
 )
 
 const bggLookupError = ref<string | null>(null)

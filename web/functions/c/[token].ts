@@ -40,6 +40,13 @@ async function fetchPreview(env: Env, token: string): Promise<SharePreview | nul
   }
 }
 
+/** Una colección compartida es para quien tiene el enlace: que ningún buscador la guarde. */
+function noIndex(page: Response): Response {
+  const response = new Response(page.body, page)
+  response.headers.set('X-Robots-Tag', 'noindex, nofollow')
+  return response
+}
+
 export const onRequestGet = async (context: {
   request: Request
   env: Env
@@ -47,10 +54,10 @@ export const onRequestGet = async (context: {
   next: () => Promise<Response>
 }): Promise<Response> => {
   const { request, env, params } = context
-  if (!isPreviewBot(request.headers.get('user-agent'))) return context.next()
+  const page = noIndex(await context.next())
+  if (!isPreviewBot(request.headers.get('user-agent'))) return page
 
   const token = Array.isArray(params.token) ? params.token[0] : params.token
-  const page = await context.next()
   if (!token || !page.ok || !(page.headers.get('content-type') ?? '').includes('text/html')) {
     return page
   }
@@ -75,7 +82,13 @@ export const onRequestGet = async (context: {
     .map(([key, value]) => `<meta property="${key}" content="${escapeHtml(value)}">`)
     .join('')
 
-  // Cambia el título y la descripción por defecto y añade las etiquetas de la tarjeta.
+  const removed = {
+    element(element: { remove: () => void }) {
+      element.remove()
+    },
+  }
+
+  // Cambia el título y la descripción, quita la tarjeta general de index.html y pone la suya.
   const rewritten = new HTMLRewriter()
     .on('title', {
       element(element) {
@@ -87,6 +100,8 @@ export const onRequestGet = async (context: {
         element.setAttribute('content', description)
       },
     })
+    .on('meta[property^="og:"]', removed)
+    .on('meta[name^="twitter:"]', removed)
     .on('head', {
       element(element) {
         element.append(tags, { html: true })
@@ -95,7 +110,6 @@ export const onRequestGet = async (context: {
     .transform(page)
 
   const headers = new Headers(rewritten.headers)
-  headers.set('X-Robots-Tag', 'noindex, nofollow')
   headers.set('Cache-Control', 'no-store')
   return new Response(rewritten.body, { status: rewritten.status, headers })
 }

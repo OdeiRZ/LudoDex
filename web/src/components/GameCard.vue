@@ -34,6 +34,7 @@ watch(
       alt=""
       class="cover-image"
       loading="lazy"
+      decoding="async"
       @error="showFallback = true"
     />
     <div v-else class="cover-fallback">

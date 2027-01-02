@@ -33,7 +33,12 @@
       // there's no flash of a mismatched status bar either. Must run after
       // that meta tag is parsed (see comment above it).
       (function () {
-        var stored = localStorage.getItem('ludodex-theme')
+        var stored = null
+        try {
+          stored = localStorage.getItem('ludodex-theme')
+        } catch (e) {
+          // Sin permiso para guardar datos: decide el tema del sistema.
+        }
         if (stored === 'light' || stored === 'dark') {
           document.documentElement.setAttribute('data-theme', stored)
           document
@@ -49,10 +54,24 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="LudoDex">
+    <!-- La tarjeta al pegar el enlace en un chat. En /c/<token>,
+    functions/c/[token].ts pone la de esa colección en su lugar. -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="LudoDex">
+    <meta property="og:title" content="LudoDex: tu colección de juegos de mesa">
+    <meta
+      property="og:description"
+      content="Guarda los juegos que tienes y los que quieres, impórtalos desde BoardGameGeek y decide a qué jugar hoy."
+    >
+    <meta property="og:image" content="https://ludodex.pages.dev/icons/icon-512.png">
+    <meta name="twitter:card" content="summary">
     <title>LudoDex</title>
   </head>
   <body>
     <div id="app"></div>
+    <noscript>
+      LudoDex necesita JavaScript para funcionar. / LudoDex needs JavaScript to run.
+    </noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
