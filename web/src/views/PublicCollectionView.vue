@@ -9,6 +9,7 @@ import GameCard from '@/components/GameCard.vue'
 import GameMeta from '@/components/GameMeta.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import type { Game } from '@/stores/games'
+import { searchText } from '@/lib/searchText'
 
 // Vista pública de solo lectura de una colección compartida por enlace: no necesita
 // sesión y no usa ningún store de la app (ni los juegos de quien la mira ni nada
@@ -64,10 +65,10 @@ function statsOf(game: Game): Pick<EffectiveStats, 'minPlayers' | 'maxPlayers'> 
 }
 
 const visible = computed(() => {
-  const needle = search.value.trim().toLowerCase()
+  const needle = searchText(search.value)
   return (collection.value?.games ?? []).filter((game) => {
     if (!showExpansions.value && game.base_game_id !== null) return false
-    if (needle && !game.name.toLowerCase().includes(needle)) return false
+    if (needle && !searchText(game.name).includes(needle)) return false
     // v-model.number deja '' (no null) al vaciar el campo: '' < min es verdadero para
     // todos los juegos y se ocultaban todos. Solo cuenta si hay un número.
     if (typeof players.value === 'number' && Number.isFinite(players.value)) {

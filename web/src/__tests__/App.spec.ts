@@ -5,6 +5,7 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 import App from '@/App.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useFriendsStore } from '@/stores/friends'
+import { useGamesStore } from '@/stores/games'
 import { useToastStore } from '@/stores/toast'
 import { i18n } from '@/i18n'
 import { prefetchBootstrap } from '@/lib/bootstrap'
@@ -473,5 +474,34 @@ describe('App', () => {
 
       expect(prefetchBootstrap).not.toHaveBeenCalled()
     })
+  })
+
+  it('resumes a pending BGG import on any page and says when it is done', async () => {
+    setActivePinia(createPinia())
+    localStorage.setItem('ludodex_pending_bgg_import', 'import-1')
+    const auth = useAuthStore()
+    auth.token = 'a-token'
+    vi.spyOn(auth, 'fetchCurrentUser').mockResolvedValue()
+    vi.spyOn(useFriendsStore(), 'fetchAll').mockResolvedValue()
+    vi.spyOn(useGamesStore(), 'fetchAll').mockResolvedValue()
+    const pollSpy = vi.spyOn(useGamesStore(), 'pollBggImport').mockResolvedValue({
+      id: 'import-1',
+      bgg_username: 'odei',
+      status: 'completed',
+      imported_count: 12,
+      removed_count: 1,
+      error_message: null,
+    })
+
+    const router = makeRouter('/picker')
+    await router.isReady()
+    mount(App, { global: { plugins: [router, i18n] } })
+    await flushPromises()
+
+    expect(pollSpy).toHaveBeenCalledWith('import-1')
+    expect(useToastStore().message).toBe(
+      'Importación completada: 12 juegos añadidos o actualizados. 1 juego quitado porque ya no está en tu BGG.',
+    )
+    expect(localStorage.getItem('ludodex_pending_bgg_import')).toBeNull()
   })
 })

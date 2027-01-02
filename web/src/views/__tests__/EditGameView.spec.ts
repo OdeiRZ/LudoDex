@@ -55,6 +55,18 @@ async function mountEdit(path: string, id: string) {
 }
 
 describe('EditGameView back navigation', () => {
+  it('goes to the collection after saving when it was opened from a link, with nowhere to go back to', async () => {
+    const { wrapper, store, router } = await mountEdit('/games/ug-1/edit', 'ug-1')
+    const backSpy = vi.spyOn(router, 'back')
+    vi.spyOn(store, 'updateGame').mockResolvedValue()
+
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(backSpy).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.name).toBe('dashboard')
+  })
+
   it('points "Volver" to the collection', async () => {
     const { wrapper } = await mountEdit('/games/g1/edit', 'g1')
 

@@ -54,6 +54,28 @@ describe('ProfileView personal data form', () => {
     ).toBe(true)
   })
 
+  // En blanco y guardable, borraba el usuario de BGG y las opciones de privacidad.
+  it('offers to retry instead of a blank form when the account could not be loaded', async () => {
+    setActivePinia(createPinia())
+    const store = useAuthStore()
+    const fetchSpy = vi.spyOn(store, 'fetchCurrentUser').mockResolvedValue()
+    const wrapper = mount(ProfileView, { global: { plugins: [makeRouter(), i18n] } })
+    await flushPromises()
+
+    expect(wrapper.find('#bgg_username').exists()).toBe(false)
+
+    fetchSpy.mockImplementation(async () => {
+      store.user = { ...user }
+    })
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === 'Reintentar')!
+      .trigger('click')
+    await flushPromises()
+
+    expect((wrapper.find('#bgg_username').element as HTMLInputElement).value).toBe('odei_bgg')
+  })
+
   it('saves the profile and shows a success message', async () => {
     const { wrapper, store } = mountProfile()
     await flushPromises()

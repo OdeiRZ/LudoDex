@@ -693,4 +693,25 @@ describe('PlaysView', () => {
 
     expect(fetchPageSpy).toHaveBeenCalledWith(1)
   })
+
+  it('keeps the loaded plays on screen when loading more fails', async () => {
+    const { wrapper, store } = await mountPlays()
+    store.$patch({
+      entries: [makePlay()],
+      loaded: true,
+      currentPage: 1,
+      lastPage: 2,
+      loadError: true,
+      failedPage: 2,
+    })
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('Catan')
+    expect(wrapper.find('.load-error').exists()).toBe(false)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+
+    const fetchPageSpy = vi.spyOn(store, 'fetchPage').mockResolvedValue()
+    await wrapper.find('.load-more').trigger('click')
+    expect(fetchPageSpy).toHaveBeenCalledWith(2)
+  })
 })

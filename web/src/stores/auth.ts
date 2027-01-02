@@ -2,6 +2,7 @@ import { isAxiosError } from 'axios'
 import { defineStore } from 'pinia'
 import { apiClient, clearStoredToken, getStoredToken, storeToken } from '@/lib/api'
 import { resetBootstrap, takeBootstrap } from '@/lib/bootstrap'
+import { useBggImportStore } from './bggImport'
 import { useFriendDetailStore } from './friendDetail'
 import { useFriendsStore } from './friends'
 import { useGamesStore } from './games'
@@ -192,6 +193,8 @@ export const useAuthStore = defineStore('auth', {
       this.token = null
       clearStoredToken()
       resetBootstrap()
+      useBggImportStore().cancel()
+      useBggImportStore().$reset()
       useGamesStore().$reset()
       usePlaysStore().$reset()
       useFriendsStore().$reset()

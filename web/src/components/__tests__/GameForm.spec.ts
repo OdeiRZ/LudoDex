@@ -127,7 +127,7 @@ describe('GameForm BGG lookup', () => {
     await wrapper.find('.bgg-lookup-row button').trigger('click')
     await flushPromises()
 
-    expect(wrapper.find('[role="alert"]').text()).toBe('No se ha podido consultar BoardGameGeek.')
+    expect(wrapper.find('[role="alert"]').text()).toContain('No hay conexión con el servidor.')
   })
 
   it('fills year, recommended age, rank and rating from the lookup result, alongside the existing fields', async () => {
@@ -149,6 +149,9 @@ describe('GameForm BGG lookup', () => {
       weight: 2.4,
       mechanics: [],
       categories: [],
+      is_cooperative: false,
+      is_competitive: true,
+      has_campaign: false,
     }
     vi.spyOn(games, 'lookupBggGame').mockResolvedValue(lookupResult)
 
@@ -177,6 +180,9 @@ describe('GameForm BGG lookup', () => {
     weight: null,
     mechanics: [],
     categories: [],
+    is_cooperative: true,
+    is_competitive: false,
+    has_campaign: true,
   }
 
   // BGG's /thing lookup only ever knows the game's canonical name/image,
@@ -193,6 +199,35 @@ describe('GameForm BGG lookup', () => {
 
     expect(form.name).toBe('Pandemia')
     expect(wrapper.find('.field-kept-notice').exists()).toBe(true)
+  })
+
+  it('takes the mode from BGG unless one was already chosen', async () => {
+    const blank = mountGameForm(reactiveForm({ bgg_id: 30549 }))
+    vi.spyOn(useGamesStore(), 'lookupBggGame').mockResolvedValue(lookupResult)
+    await blank.wrapper.find('.bgg-lookup-row button').trigger('click')
+    await flushPromises()
+    expect(blank.form).toMatchObject({
+      is_cooperative: true,
+      is_competitive: false,
+      has_campaign: true,
+    })
+
+    const chosen = mountGameForm(reactiveForm({ bgg_id: 30549, is_competitive: true }))
+    vi.spyOn(useGamesStore(), 'lookupBggGame').mockResolvedValue(lookupResult)
+    await chosen.wrapper.find('.bgg-lookup-row button').trigger('click')
+    await flushPromises()
+    expect(chosen.form).toMatchObject({ is_cooperative: false, is_competitive: true })
+  })
+
+  it('does not show the English rate-limit message as is', async () => {
+    const { wrapper } = mountGameForm(reactiveForm({ bgg_id: 30549 }))
+    vi.spyOn(useGamesStore(), 'lookupBggGame').mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 429, data: { message: 'Too Many Attempts.' } },
+    })
+    await wrapper.find('.bgg-lookup-row button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).not.toContain('Too Many')
   })
 
   it('fills the name from BGG when there was none set yet, without a kept notice', async () => {

@@ -27,6 +27,13 @@ const feedback = useFeedback()
 // landing back at its top.
 const returnTo = { name: 'dashboard' }
 
+// Abierta desde un enlace (o tras recargar en una pestaña nueva) no hay página anterior de la
+// app: router.back() no hacía nada y parecía que no se había guardado.
+function goBack() {
+  if (window.history.state?.back) router.back()
+  else router.replace(returnTo)
+}
+
 const form = reactive<GameFormData>({
   name: '',
   image_url: null,
@@ -148,7 +155,7 @@ async function onSubmit() {
   try {
     await wrap(games.updateGame(props.id, form))
     toast.show(t('editGame.toastSaved'))
-    router.back()
+    goBack()
   } catch (err) {
     if (isAxiosError(err) && err.response?.status === 422) {
       const fieldErrors: Record<string, string[]> = err.response.data.errors
@@ -177,7 +184,7 @@ async function onDelete() {
   try {
     await games.deleteGame(props.id)
     toast.show(t('dashboard.toastRemoved'))
-    router.back()
+    goBack()
   } catch {
     errors.value = { general: [t('editGame.deleteError')] }
     confirmingDelete.value = false

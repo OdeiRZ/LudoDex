@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { isAxiosError } from 'axios'
 import { useI18n } from 'vue-i18n'
 import TagInput from '@/components/TagInput.vue'
 import { useGamesStore } from '@/stores/games'
 import { getLocale } from '@/i18n'
+import { requestErrorMessage } from '@/lib/errors'
 import { translateCategory, normalizeCategory } from '@/i18n/bggCategories'
 import { translateMechanic, normalizeMechanic } from '@/i18n/bggMechanics'
 
@@ -131,14 +131,15 @@ async function onLookupBgg() {
     form.value.weight = game.weight
     form.value.mechanics = game.mechanics
     form.value.categories = game.categories
+    // El modo sale de las etiquetas de BGG, como en las importaciones, si no se ha elegido ya.
+    if (modeChoice.value === null) {
+      form.value.is_cooperative = game.is_cooperative
+      form.value.is_competitive = game.is_competitive
+    }
+    form.value.has_campaign = form.value.has_campaign || game.has_campaign
     imageBroken.value = false
   } catch (err) {
-    // Sin respuesta (sin red, agotó el tiempo) o con un cuerpo que no es JSON no hay
-    // `message`: antes quedaba undefined y no se veía ningún aviso.
-    const message = isAxiosError(err)
-      ? (err.response?.data as { message?: string } | null | undefined)?.message
-      : undefined
-    bggLookupError.value = message ?? t('gameForm.bggLookupGenericError')
+    bggLookupError.value = requestErrorMessage(err, t('gameForm.bggLookupGenericError'))
   } finally {
     bggLookupLoading.value = false
   }

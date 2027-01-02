@@ -407,6 +407,13 @@ export default {
       'Importados {count} juegos ({skipped} expansiones omitidas por ahora).',
     csvWarningsTitle: 'Avisos:',
     dontCloseTab: 'No cierres ni recargues esta pestaña mientras se importa.',
+    canLeavePage:
+      'Puedes seguir usando LudoDex mientras tanto: te avisaremos al terminar. Si cierras la pestaña, la importación continuará cuando vuelvas.',
+    removeMissingLabel: 'Quitar los juegos que ya no estén en mi BGG',
+    removeMissingHint:
+      'Quita de tu colección los que hayas sacado de la de BGG. Los que añadiste a mano sin ficha de BGG se quedan, y tus partidas también.',
+    removedMissing:
+      '{count} juego quitado porque ya no está en tu BGG. | {count} juegos quitados porque ya no están en tu BGG.',
     viewCollection: 'Ver tu colección',
     playsHint:
       'Trae tu historial de partidas desde BoardGameGeek. Solo se lee de BGG; nada de lo que veas aquí se envía de vuelta.',
@@ -419,6 +426,8 @@ export default {
     playsCompleted: '{count} partida importada. | {count} partidas importadas.',
     playsRemoved:
       '{count} partida quitada porque ya no está en BGG. | {count} partidas quitadas porque ya no están en BGG.',
+    playsIncomplete:
+      'BGG no ha devuelto el historial completo, así que no se ha quitado ninguna partida. Prueba a reimportar todo el historial más tarde.',
     viewPlays: 'Ver partidas',
   },
   plays: {

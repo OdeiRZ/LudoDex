@@ -3,7 +3,8 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ImportBggView from '@/views/ImportBggView.vue'
 import { useAuthStore } from '@/stores/auth'
-import { useGamesStore, type BggCsvImportResult } from '@/stores/games'
+import { useBggImportStore } from '@/stores/bggImport'
+import { useGamesStore, type BggCsvImportResult, type BggImportStatus } from '@/stores/games'
 import { usePlaysStore } from '@/stores/plays'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import { i18n } from '@/i18n'
@@ -16,6 +17,14 @@ vi.mock('vue-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-router')>()
   return { ...actual, useRoute: () => ({ query: routeQuery }) }
 })
+
+const pendingImport: BggImportStatus = {
+  id: 'import-1',
+  bgg_username: 'odei',
+  status: 'pending',
+  imported_count: null,
+  error_message: null,
+}
 
 function mountImport(bggUsername?: string | null) {
   setActivePinia(createPinia())
@@ -83,6 +92,8 @@ describe('ImportBggView', () => {
     // reaches a terminal status (e.g. the unmount test below) - every test
     // in this file starts from a clean slate instead.
     localStorage.clear()
+    setActivePinia(createPinia())
+    useBggImportStore().cancel()
     routeQuery = {}
   })
 
@@ -201,30 +212,45 @@ describe('ImportBggView', () => {
     wrapper.unmount()
   })
 
-  it('stops polling once the component is unmounted', async () => {
+  // El sondeo es lo que hace avanzar la importación en el servidor: si parase al salir de la
+  // pantalla, se quedaría a medias hasta volver a entrar.
+  it('keeps polling after leaving the screen, and shows the form again when coming back once done', async () => {
     const { wrapper, store } = mountImport()
-    vi.spyOn(store, 'startBggImport').mockResolvedValue({
-      id: 'import-1',
-      bgg_username: 'odei',
-      status: 'pending',
-      imported_count: null,
-      error_message: null,
+    vi.spyOn(store, 'startBggImport').mockResolvedValue(pendingImport)
+    vi.spyOn(store, 'pollBggImport').mockResolvedValue({
+      ...pendingImport,
+      status: 'completed',
+      imported_count: 12,
     })
-    const pollSpy = vi.spyOn(store, 'pollBggImport').mockResolvedValue({
-      id: 'import-1',
-      bgg_username: 'odei',
-      status: 'pending',
-      imported_count: null,
-      error_message: null,
-    })
+    const fetchAllSpy = vi.spyOn(store, 'fetchAll').mockResolvedValue()
 
     await submitUsername(wrapper)
     wrapper.unmount()
-
-    await vi.advanceTimersByTimeAsync(5000)
+    await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()
 
-    expect(pollSpy).not.toHaveBeenCalled()
+    expect(useBggImportStore().phase).toBe('completed')
+    expect(fetchAllSpy).toHaveBeenCalledWith({ changed: true })
+
+    const again = mount(ImportBggView, { global: { stubs: { RouterLink: true }, plugins: [i18n] } })
+    expect(again.find('#bgg_username').exists()).toBe(true)
+  })
+
+  it('asks to remove the games no longer on BGG only when the box is ticked, and says how many', async () => {
+    const { wrapper, store } = mountImport()
+    const startSpy = vi.spyOn(store, 'startBggImport').mockResolvedValue({
+      ...pendingImport,
+      status: 'completed',
+      imported_count: 12,
+      removed_count: 2,
+    })
+    vi.spyOn(store, 'fetchAll').mockResolvedValue()
+
+    await wrapper.find('#remove_missing').setValue(true)
+    await submitUsername(wrapper)
+
+    expect(startSpy).toHaveBeenCalledWith('odei', true)
+    expect(wrapper.text()).toContain('2 juegos quitados porque ya no están en tu BGG.')
   })
 
   // A backgrounded tab getting suspended (or just reloaded to free memory)
@@ -371,15 +397,9 @@ describe('ImportBggView', () => {
       wrapper.unmount()
     })
 
-    it('does not re-arm the polling when a request that was in flight settles after unmount', async () => {
-      const { wrapper, store } = mountImport()
-      vi.spyOn(store, 'startBggImport').mockResolvedValue({
-        id: 'import-1',
-        bgg_username: 'odei',
-        status: 'pending',
-        imported_count: null,
-        error_message: null,
-      })
+    it('stops for good when the session ends, even with a poll still in flight', async () => {
+      const { wrapper, store, authStore } = mountImport()
+      vi.spyOn(store, 'startBggImport').mockResolvedValue(pendingImport)
       let resolvePoll!: (value: unknown) => void
       const pollSpy = vi
         .spyOn(store, 'pollBggImport')
@@ -389,19 +409,14 @@ describe('ImportBggView', () => {
       await vi.advanceTimersByTimeAsync(3000)
       expect(pollSpy).toHaveBeenCalledTimes(1)
 
-      wrapper.unmount()
-      resolvePoll({
-        id: 'import-1',
-        bgg_username: 'odei',
-        status: 'pending',
-        imported_count: null,
-        error_message: null,
-      })
+      authStore.clearSession()
+      resolvePoll(pendingImport)
       await flushPromises()
       await vi.advanceTimersByTimeAsync(10000)
 
       expect(pollSpy).toHaveBeenCalledTimes(1)
-      localStorage.removeItem('ludodex_pending_bgg_import')
+      expect(useBggImportStore().phase).toBe('idle')
+      expect(localStorage.getItem('ludodex_pending_bgg_import')).toBeNull()
     })
 
     it('stops and clears the persisted id when the server rejects the id outright', async () => {
@@ -552,6 +567,21 @@ describe('ImportBggView', () => {
     expect(wrapper.text()).toContain('2 partidas quitadas porque ya no están en BGG.')
   })
 
+  it('warns when BGG did not return the whole play history', async () => {
+    const { wrapper, playsStore } = mountImport()
+    vi.spyOn(playsStore, 'importPlays').mockResolvedValue({
+      imported_count: 150,
+      removed_count: 0,
+      complete: false,
+    })
+    vi.spyOn(playsStore, 'fetchPage').mockResolvedValue()
+    vi.spyOn(playsStore, 'fetchStats').mockResolvedValue()
+
+    await submitPlaysUsername(wrapper)
+
+    expect(wrapper.text()).toContain('BGG no ha devuelto el historial completo')
+  })
+
   it('shows a generic error when importing plays fails', async () => {
     const { wrapper, playsStore } = mountImport()
     vi.spyOn(playsStore, 'importPlays').mockRejectedValue(new Error('network error'))
@@ -613,33 +643,16 @@ describe('ImportBggView', () => {
       expect(dispatchBeforeUnload().defaultPrevented).toBe(false)
     })
 
-    it('warns and shows a banner while a username import is pending', async () => {
+    // La importación por usuario se retoma sola al volver (stores/bggImport.ts).
+    it('does not warn while a username import is pending, and says the page can be left', async () => {
       const { wrapper, store } = mountImport()
-      vi.spyOn(store, 'startBggImport').mockResolvedValue({
-        id: 'import-1',
-        bgg_username: 'odei',
-        status: 'pending',
-        imported_count: null,
-        error_message: null,
-      })
-      vi.spyOn(store, 'pollBggImport').mockResolvedValue({
-        id: 'import-1',
-        bgg_username: 'odei',
-        status: 'pending',
-        imported_count: null,
-        error_message: null,
-      })
+      vi.spyOn(store, 'startBggImport').mockResolvedValue(pendingImport)
+      vi.spyOn(store, 'pollBggImport').mockResolvedValue(pendingImport)
 
       await submitUsername(wrapper)
 
-      expect(wrapper.text()).toContain('No cierres ni recargues esta pestaña mientras se importa.')
-      expect(dispatchBeforeUnload().defaultPrevented).toBe(true)
-
-      // Otherwise this listener (stuck "pending" forever, since polling is
-      // mocked to always resolve pending) leaks into every later test in
-      // this file - beforeunload listeners live on the shared `window`,
-      // not the component, so an unmounted-but-never-cleaned-up instance
-      // keeps answering for tests that mount a completely different one.
+      expect(wrapper.text()).toContain('Puedes seguir usando LudoDex mientras tanto')
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(false)
       wrapper.unmount()
     })
 
@@ -707,23 +720,11 @@ describe('ImportBggView', () => {
     })
 
     it('stops warning once unmounted', async () => {
-      const { wrapper, store } = mountImport()
-      vi.spyOn(store, 'startBggImport').mockResolvedValue({
-        id: 'import-1',
-        bgg_username: 'odei',
-        status: 'pending',
-        imported_count: null,
-        error_message: null,
-      })
-      vi.spyOn(store, 'pollBggImport').mockResolvedValue({
-        id: 'import-1',
-        bgg_username: 'odei',
-        status: 'pending',
-        imported_count: null,
-        error_message: null,
-      })
+      const { wrapper, playsStore } = mountImport()
+      vi.spyOn(playsStore, 'importPlays').mockReturnValue(new Promise(() => {}))
 
-      await submitUsername(wrapper)
+      await submitPlaysUsername(wrapper)
+      expect(dispatchBeforeUnload().defaultPrevented).toBe(true)
       wrapper.unmount()
 
       expect(dispatchBeforeUnload().defaultPrevented).toBe(false)

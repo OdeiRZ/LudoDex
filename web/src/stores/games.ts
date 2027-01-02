@@ -76,6 +76,8 @@ export interface BggImportStatus {
   bgg_username: string
   status: 'pending' | 'completed' | 'failed'
   imported_count: number | null
+  /** Solo si se pidió quitar los que ya no están en BGG. */
+  removed_count?: number | null
   error_message: string | null
 }
 
@@ -102,6 +104,9 @@ export interface BggGameLookup {
   weight: number | null
   mechanics: string[]
   categories: string[]
+  is_cooperative: boolean
+  is_competitive: boolean
+  has_campaign: boolean
 }
 
 interface GamesState {
@@ -243,8 +248,12 @@ export const useGamesStore = defineStore('games', {
       this.collection = []
     },
 
-    async startBggImport(username: string): Promise<BggImportStatus> {
-      const { data } = await apiClient.post('/bgg-imports', { bgg_username: username })
+    /** `removeMissing`: quitar de la colección los juegos que ya no estén en la de BGG. */
+    async startBggImport(username: string, removeMissing = false): Promise<BggImportStatus> {
+      const { data } = await apiClient.post('/bgg-imports', {
+        bgg_username: username,
+        remove_missing: removeMissing,
+      })
       return data.data
     },
 

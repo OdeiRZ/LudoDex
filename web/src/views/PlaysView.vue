@@ -52,6 +52,9 @@ function onSearchInput() {
 
 onUnmounted(() => clearTimeout(searchDebounce))
 
+// Falló "cargar más": el aviso va junto al botón, sin quitar de la pantalla la lista cargada.
+const loadMoreFailed = computed(() => plays.loadError && (plays.failedPage ?? 1) > 1)
+
 function loadMore() {
   plays.fetchPage(plays.currentPage + 1)
 }
@@ -105,6 +108,7 @@ async function onReimportConfirm() {
       [
         t('importBgg.playsCompleted', { count: result.imported_count }, result.imported_count),
         ...(removed > 0 ? [t('importBgg.playsRemoved', { count: removed }, removed)] : []),
+        ...(result.complete === false ? [t('importBgg.playsIncomplete')] : []),
       ].join(' '),
     )
   } catch (err) {
@@ -492,7 +496,7 @@ onMounted(() => {
     the list already on screen while it fetches, so this checks !loaded
     rather than plays.loading alone; that later loading state is covered
     by the load-more button's own disabled+label further down instead. -->
-    <div v-if="plays.loadError" class="load-error">
+    <div v-if="plays.loadError && !loadMoreFailed" class="load-error">
       <p role="alert" class="alert alert-error">{{ $t('common.loadError') }}</p>
       <button type="button" class="btn" @click="plays.fetchPage(1)">
         {{ $t('common.retry') }}
@@ -560,6 +564,10 @@ onMounted(() => {
         </TransitionGroup>
       </section>
     </div>
+
+    <p v-if="loadMoreFailed" role="alert" class="alert alert-error">
+      {{ $t('common.loadError') }}
+    </p>
 
     <button
       v-if="plays.loaded && plays.currentPage < plays.lastPage"

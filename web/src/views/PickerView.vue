@@ -21,6 +21,7 @@ import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import SkeletonGameCard from '@/components/SkeletonGameCard.vue'
 import { useFeedback } from '@/composables/useFeedback'
 import { fitsPlayers, statsWithExpansions } from '@/lib/gameMeta'
+import { searchText } from '@/lib/searchText'
 
 const games = useGamesStore()
 const friends = useFriendsStore()
@@ -406,10 +407,10 @@ const filterSummary = computed(() => {
 const filtered = computed(() => {
   const minPlayersFilter = asFilterNumber(players.value)
   const maxDurationFilter = durationBucket.value === 'any' ? null : Number(durationBucket.value)
-  const query = search.value.trim().toLowerCase()
+  const query = searchText(search.value)
 
   const base = playable.value.filter(({ game }) => {
-    if (query !== '' && !game.name.toLowerCase().includes(query)) return false
+    if (query !== '' && !searchText(game.name).includes(query)) return false
 
     const stats = effectiveStatsByGameId.value[game.id]
 

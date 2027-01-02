@@ -22,6 +22,8 @@ export interface PlaysImportResult {
   imported_count: number
   /** Solo en una importación completa: las que ya no estaban en BGG. */
   removed_count?: number
+  /** `false` si BGG no ha devuelto el historial entero (páginas vacías o cortadas). */
+  complete?: boolean
 }
 
 export interface PlaysStats {
@@ -51,6 +53,8 @@ interface PlaysState {
   loaded: boolean
   loading: boolean
   loadError: boolean
+  /** La página que ha fallado: si no es la primera, la lista que ya se ve sigue valiendo. */
+  failedPage: number | null
   currentPage: number
   lastPage: number
   search: string
@@ -67,6 +71,7 @@ export const usePlaysStore = defineStore('plays', {
     loaded: false,
     loading: false,
     loadError: false,
+    failedPage: null,
     currentPage: 1,
     lastPage: 1,
     search: '',
@@ -93,6 +98,7 @@ export const usePlaysStore = defineStore('plays', {
       if (this.loading) return
       this.loading = true
       this.loadError = false
+      this.failedPage = null
 
       try {
         const { data } = await apiClient.get('/plays', { params: { page, search: this.search } })
@@ -107,6 +113,7 @@ export const usePlaysStore = defineStore('plays', {
         // `loaded` stays false so PlaysView can distinguish "still
         // loading" from "failed" via `loadError`; re-callable to retry.
         this.loadError = true
+        this.failedPage = page
       } finally {
         this.loading = false
       }

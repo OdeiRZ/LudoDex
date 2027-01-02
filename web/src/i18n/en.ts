@@ -407,6 +407,13 @@ export default {
     csvCompletedWithSkipped: 'Imported {count} games ({skipped} expansions skipped for now).',
     csvWarningsTitle: 'Warnings:',
     dontCloseTab: "Don't close or reload this tab while it's importing.",
+    canLeavePage:
+      "You can keep using LudoDex in the meantime: we'll let you know when it's done. If you close the tab, the import continues when you come back.",
+    removeMissingLabel: 'Remove games no longer on my BGG',
+    removeMissingHint:
+      'Removes from your collection the ones you took out of your BGG collection. Games you added by hand without a BGG page stay, and so do your plays.',
+    removedMissing:
+      '{count} game removed because it is no longer on your BGG. | {count} games removed because they are no longer on your BGG.',
     viewCollection: 'View your collection',
     playsHint:
       'Bring in your play history from BoardGameGeek. This only reads from BGG - nothing you see here is ever sent back.',
@@ -419,6 +426,8 @@ export default {
     playsCompleted: '{count} play imported. | {count} plays imported.',
     playsRemoved:
       '{count} play removed because it is no longer on BGG. | {count} plays removed because they are no longer on BGG.',
+    playsIncomplete:
+      "BGG didn't return the full history, so no plays were removed. Try reimporting the full history later.",
     viewPlays: 'View your plays',
   },
   plays: {

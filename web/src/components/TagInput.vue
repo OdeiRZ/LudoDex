@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { searchText } from '@/lib/searchText'
 
 const props = withDefaults(
   defineProps<{
@@ -37,14 +38,14 @@ const isOpen = ref(false)
 // just the raw stored value, so typing "cartas" finds "Card Game" via its
 // Spanish translation "Juego de cartas".
 const filteredSuggestions = computed(() => {
-  const query = draft.value.trim().toLowerCase()
+  const query = searchText(draft.value)
 
   return props.suggestions.filter(
     (suggestion) =>
       !props.modelValue.includes(suggestion) &&
       (query === '' ||
-        suggestion.toLowerCase().includes(query) ||
-        props.translate(suggestion).toLowerCase().includes(query)),
+        searchText(suggestion).includes(query) ||
+        searchText(props.translate(suggestion)).includes(query)),
   )
 })
 

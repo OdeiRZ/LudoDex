@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useBggImportStore } from '@/stores/bggImport'
 import { useFriendsStore } from '@/stores/friends'
 import { prefetchBootstrap } from '@/lib/bootstrap'
 import { i18n } from '@/i18n'
@@ -121,6 +122,35 @@ watch(
     }
   },
   { immediate: true },
+)
+
+// La importación de la colección de BGG avanza con cada sondeo (stores/bggImport.ts): se retoma al
+// abrir la app, no solo al entrar en /import, y si termina en otra pantalla se avisa.
+const bggImport = useBggImportStore()
+watch(
+  () => auth.isAuthenticated,
+  (isAuthenticated) => {
+    if (isAuthenticated) bggImport.resume()
+  },
+  { immediate: true },
+)
+watch(
+  () => bggImport.phase,
+  (now, before) => {
+    if (before !== 'pending' || route.name === 'import-bgg') return
+    const { t } = i18n.global
+    if (now === 'completed') {
+      const removed = bggImport.removedCount ?? 0
+      toast.show(
+        [
+          t('importBgg.completed', { count: bggImport.importedCount }),
+          ...(removed > 0 ? [t('importBgg.removedMissing', { count: removed }, removed)] : []),
+        ].join(' '),
+      )
+    } else if (now === 'failed') {
+      toast.show(bggImport.errorMessage ?? t('importBgg.genericFailedError'), 'error')
+    }
+  },
 )
 
 // Solo higiene/confirmación de email, no una puerta de acceso - un aviso

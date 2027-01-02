@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
-import { isAxiosError } from 'axios'
 import { useAuthStore } from '@/stores/auth'
-import { useGamesStore, type BggImportStatus, type BggCsvImportResult } from '@/stores/games'
+import { useBggImportStore } from '@/stores/bggImport'
+import { useGamesStore, type BggCsvImportResult } from '@/stores/games'
 import { usePlaysStore, type PlaysImportResult } from '@/stores/plays'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import { useFeedback } from '@/composables/useFeedback'
@@ -23,131 +24,28 @@ const method = ref<'username' | 'csv' | 'plays'>(route.query.tab === 'plays' ? '
 // so it doesn't have to be retyped on every visit - still a plain editable/
 // clearable local ref, not bound back to the profile in any way.
 const username = ref(auth.user?.bgg_username ?? '')
-const phase = ref<'idle' | 'pending' | 'completed' | 'failed'>('idle')
-const importedCount = ref<number | null>(null)
-const errorMessage = ref<string | null>(null)
+const removeMissing = ref(false)
 const submitting = ref(false)
 
-const POLL_INTERVAL_MS = 3000
-let pollTimer: ReturnType<typeof setTimeout> | undefined
+// El sondeo vive en el almacén, no aquí: sigue aunque se salga de esta pantalla (App.vue avisa
+// al terminar).
+const bggImport = useBggImportStore()
+const { phase, importedCount, removedCount, errorMessage } = storeToRefs(bggImport)
+bggImport.dismissFinished()
 
-// BGG's own export can take minutes for a large collection, and nothing
-// here survives a reload on its own - a backgrounded tab getting suspended
-// (or just reloaded to free memory) loses all local state, so without this
-// the only sign the user gets back is a blank form, with no idea an import
-// is still quietly working server-side. Persisting just the id (not the
-// whole in-progress state) lets onMounted below pick the polling back up
-// instead of inviting a redundant, forgotten-about second attempt.
-const PENDING_IMPORT_KEY = 'ludodex_pending_bgg_import'
-
-function savePendingImportId(id: string) {
-  localStorage.setItem(PENDING_IMPORT_KEY, id)
-}
-
-function clearPendingImportId() {
-  localStorage.removeItem(PENDING_IMPORT_KEY)
-}
-
-// Tras desmontar la vista no se vuelve a armar ningún temporizador: una petición
-// que seguía en vuelo al salir terminaba y reprogramaba el sondeo (y cada vuelta a
-// la página sumaba otro bucle sobre el mismo id).
-let unmounted = false
-
-function schedule(fn: () => void) {
-  if (unmounted) return
-  pollTimer = setTimeout(fn, POLL_INTERVAL_MS)
-}
-
-function handleResult(result: BggImportStatus) {
-  phase.value = result.status
-
-  if (result.status === 'pending') {
-    savePendingImportId(result.id)
-    schedule(() => poll(result.id))
-    return
-  }
-
-  clearPendingImportId()
-  importedCount.value = result.imported_count
-  errorMessage.value = result.error_message
-
-  // La importación por nombre de usuario resuelve de forma asíncrona (vía
-  // polling), nunca a través de un click - no pasa por v-press ni por un
-  // toast, así que necesita su propia llamada explícita.
-  if (result.status === 'completed') {
-    feedback.success()
-    games.fetchAll({ changed: true })
-  } else if (result.status === 'failed') {
-    feedback.error()
-  }
-}
-
-async function poll(id: string) {
-  try {
-    const result = await games.pollBggImport(id)
-    handleResult(result)
-  } catch (err) {
-    // Solo 403/404 son definitivos: este id no es nuestro o la fila ya no existe.
-    // Un 429 (límite de peticiones) o un 502/503/504 (la API despertando o
-    // reiniciándose) son pasajeros, y la importación puede seguir su curso en el
-    // servidor: se sigue sondeando en vez de darla por perdida.
-    const status = isAxiosError(err) ? err.response?.status : undefined
-
-    if (status === 403 || status === 404) {
-      // A real response came back and it wasn't OK (e.g. this id doesn't
-      // belong to us, or the row is gone) - stop chasing a stale id
-      // instead of retrying it forever.
-      clearPendingImportId()
-      phase.value = 'failed'
-      errorMessage.value = t('importBgg.genericFailedError')
-      feedback.error()
-      return
-    }
-
-    // Sin respuesta (conexión caída, pestaña recién reanudada, arranque en frío
-    // del plan gratuito) o con un error pasajero: se sigue intentando en vez de
-    // perder una importación que puede ir bien por el lado de BGG.
-    schedule(() => poll(id))
-  }
-}
+// Termina sin ningún clic de por medio (no pasa por v-press ni por un toast): necesita su propia
+// llamada explícita.
+watch(phase, (now, before) => {
+  if (before !== 'pending') return
+  if (now === 'completed') feedback.success()
+  else if (now === 'failed') feedback.error()
+})
 
 async function onSubmit() {
   submitting.value = true
-  phase.value = 'pending'
-  errorMessage.value = null
-
-  await attemptStart(username.value)
-
+  await bggImport.start(username.value, removeMissing.value)
   submitting.value = false
 }
-
-async function attemptStart(usernameValue: string) {
-  try {
-    const result = await games.startBggImport(usernameValue)
-    handleResult(result)
-  } catch (err) {
-    if (isAxiosError(err) && err.response) {
-      phase.value = 'failed'
-      errorMessage.value = requestErrorMessage(err, t('importBgg.genericStartError'))
-      return
-    }
-
-    // Same reasoning as poll()'s own retry: a dropped connection or a tab
-    // resuming from being backgrounded shouldn't read as "couldn't start
-    // the import" when it may well have gone through - the backend reuses
-    // a still-pending import for this username instead of starting a
-    // duplicate, so retrying here is safe.
-    schedule(() => attemptStart(usernameValue))
-  }
-}
-
-onUnmounted(() => {
-  unmounted = true
-
-  if (pollTimer) {
-    clearTimeout(pollTimer)
-  }
-})
 
 // CSV import is a separate, independent flow: parsing a file is
 // synchronous (no BGG 202-while-queued state to poll), so it only needs
@@ -214,9 +112,7 @@ async function onPlaysSubmit() {
 // wrapped in one DB transaction so it's all-or-nothing anyway) - the real
 // risk is closing the tab or reloading mid-request, which genuinely aborts
 // it. Warn only for that.
-const isImporting = computed(
-  () => phase.value === 'pending' || csvSubmitting.value || playsSubmitting.value,
-)
+const isImporting = computed(() => csvSubmitting.value || playsSubmitting.value)
 
 function warnBeforeUnload(event: BeforeUnloadEvent) {
   if (isImporting.value) {
@@ -233,14 +129,7 @@ onUnmounted(() => {
   window.removeEventListener('beforeunload', warnBeforeUnload)
 })
 
-onMounted(() => {
-  const pendingId = localStorage.getItem(PENDING_IMPORT_KEY)
-
-  if (pendingId) {
-    phase.value = 'pending'
-    poll(pendingId)
-  }
-})
+onMounted(() => bggImport.resume())
 </script>
 
 <template>
@@ -293,6 +182,17 @@ onMounted(() => {
             />
           </div>
 
+          <label class="plays-full-label">
+            <input
+              id="remove_missing"
+              v-model="removeMissing"
+              type="checkbox"
+              :disabled="submitting"
+            />
+            {{ $t('importBgg.removeMissingLabel') }}
+          </label>
+          <p class="hint">{{ $t('importBgg.removeMissingHint') }}</p>
+
           <p v-if="phase === 'failed'" role="alert" class="alert alert-error">
             {{ errorMessage ?? $t('importBgg.genericFailedError') }}
           </p>
@@ -307,11 +207,14 @@ onMounted(() => {
           <p>
             {{ $t('importBgg.pending') }}
           </p>
-          <p class="alert alert-info">{{ $t('importBgg.dontCloseTab') }}</p>
+          <p class="alert alert-info">{{ $t('importBgg.canLeavePage') }}</p>
         </div>
 
         <div v-else-if="phase === 'completed'" role="status" class="status-block">
           <p>{{ $t('importBgg.completed', { count: importedCount }) }}</p>
+          <p v-if="removedCount">
+            {{ $t('importBgg.removedMissing', { count: removedCount }, removedCount) }}
+          </p>
           <RouterLink :to="{ name: 'dashboard' }" class="btn btn-primary">{{
             $t('importBgg.viewCollection')
           }}</RouterLink>
@@ -437,6 +340,9 @@ onMounted(() => {
                 playsResult.removed_count,
               )
             }}
+          </p>
+          <p v-if="playsResult.complete === false" class="alert alert-info">
+            {{ $t('importBgg.playsIncomplete') }}
           </p>
           <RouterLink :to="{ name: 'plays' }" class="btn btn-primary">{{
             $t('importBgg.viewPlays')

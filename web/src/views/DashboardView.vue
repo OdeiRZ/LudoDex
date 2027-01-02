@@ -17,6 +17,7 @@ import GameMeta from '@/components/GameMeta.vue'
 import GameDetailModal from '@/components/GameDetailModal.vue'
 import SkeletonGameCard from '@/components/SkeletonGameCard.vue'
 import { useFeedback } from '@/composables/useFeedback'
+import { searchText } from '@/lib/searchText'
 
 const games = useGamesStore()
 const toast = useToastStore()
@@ -94,10 +95,10 @@ const sortToggleActionLabel = computed(() => {
 })
 
 const filtered = computed(() => {
-  const query = search.value.trim().toLowerCase()
+  const query = searchText(search.value)
 
   const base = games.collection.filter((entry) => {
-    if (query !== '' && !entry.game.name.toLowerCase().includes(query)) return false
+    if (query !== '' && !searchText(entry.game.name).includes(query)) return false
     if (typeFilter.value === 'base' && entry.game.base_game_id !== null) return false
     if (typeFilter.value === 'expansion' && entry.game.base_game_id === null) return false
 

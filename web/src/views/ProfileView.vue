@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { isAxiosError } from 'axios'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useSlowRequestHint } from '@/composables/useSlowRequestHint'
 import { getLocale, setLocale, type Locale } from '@/i18n'
+import { connectionErrorMessage } from '@/lib/errors'
 import UserAvatar from '@/components/UserAvatar.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import PasswordInput from '@/components/PasswordInput.vue'
@@ -58,20 +59,37 @@ const passwordErrors = ref<Record<string, string[]>>({})
 const passwordSubmitting = ref(false)
 const passwordSaved = ref(false)
 
-onMounted(async () => {
-  if (!auth.user) {
-    await auth.fetchCurrentUser()
-  }
+// Sin los datos de la cuenta no se enseña el formulario: salía en blanco y guardarlo borraba el
+// usuario de BGG y volvía a poner las opciones de privacidad por defecto.
+const userLoading = ref(false)
 
-  if (auth.user) {
-    profileForm.name = auth.user.name
-    profileForm.email = auth.user.email
-    profileForm.bgg_username = auth.user.bgg_username
-    profileForm.discoverable = auth.user.discoverable
-    profileForm.share_activity = auth.user.share_activity
-    profileForm.interaction_feedback_enabled = auth.user.interaction_feedback_enabled
-  }
+async function loadUser() {
+  userLoading.value = true
+  await auth.fetchCurrentUser()
+  userLoading.value = false
+}
+
+onMounted(() => {
+  if (!auth.user) loadUser()
 })
+
+// También puede llegar después (App.vue lo pide a la vez): se rellena en cuanto hay usuario, una
+// sola vez, para no pisar lo que se esté escribiendo.
+const filled = ref(false)
+watch(
+  () => auth.user,
+  (user) => {
+    if (!user || filled.value) return
+    profileForm.name = user.name
+    profileForm.email = user.email
+    profileForm.bgg_username = user.bgg_username
+    profileForm.discoverable = user.discoverable
+    profileForm.share_activity = user.share_activity
+    profileForm.interaction_feedback_enabled = user.interaction_feedback_enabled
+    filled.value = true
+  },
+  { immediate: true },
+)
 
 async function onSubmitProfile() {
   profileErrors.value = {}
@@ -91,7 +109,9 @@ async function onSubmitProfile() {
     if (isAxiosError(err) && err.response?.status === 422) {
       profileErrors.value = err.response.data.errors
     } else {
-      profileErrors.value = { general: [t('profile.genericError')] }
+      profileErrors.value = {
+        general: [connectionErrorMessage(err) ?? t('profile.genericError')],
+      }
     }
   } finally {
     profileSubmitting.value = false
@@ -115,7 +135,10 @@ async function onDeleteAccount() {
   } catch (err) {
     const errors =
       isAxiosError(err) && err.response?.status === 422 ? err.response.data.errors : null
-    deleteError.value = errors?.current_password?.[0] ?? t('profile.deleteAccountGenericError')
+    deleteError.value =
+      errors?.current_password?.[0] ??
+      connectionErrorMessage(err) ??
+      t('profile.deleteAccountGenericError')
   } finally {
     deleteSubmitting.value = false
   }
@@ -136,7 +159,9 @@ async function onSubmitPassword() {
     if (isAxiosError(err) && err.response?.status === 422) {
       passwordErrors.value = err.response.data.errors
     } else {
-      passwordErrors.value = { general: [t('profile.passwordGenericError')] }
+      passwordErrors.value = {
+        general: [connectionErrorMessage(err) ?? t('profile.passwordGenericError')],
+      }
     }
   } finally {
     passwordSubmitting.value = false
@@ -177,7 +202,16 @@ async function onSubmitPassword() {
         />
       </div>
 
-      <form class="form" @submit.prevent="onSubmitProfile">
+      <p v-if="!filled && userLoading" role="status" class="profile-loading">
+        <LoadingSpinner :size="28" />
+        {{ $t('common.loading') }}
+      </p>
+      <template v-else-if="!filled">
+        <p role="alert" class="alert alert-error">{{ $t('common.loadError') }}</p>
+        <button type="button" class="btn" @click="loadUser">{{ $t('common.retry') }}</button>
+      </template>
+
+      <form v-else class="form" @submit.prevent="onSubmitProfile">
         <div>
           <label for="name">{{ $t('profile.name') }}</label>
           <input id="name" v-model="profileForm.name" type="text" required autocomplete="name" />
