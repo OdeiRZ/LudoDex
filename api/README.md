@@ -497,8 +497,11 @@ respuesta).
 | POST   | `/api/bgg-plays-imports`  | Sí   | Importa el historial de partidas desde BGG (limitado a 6/minuto) |
 
 `GET /api/plays` acepta `?search=` para filtrar por el nombre del juego
-jugado (case-insensitive, resuelto en el propio backend ya que la lista
-está paginada — un filtro en el cliente solo vería la página ya cargada).
+jugado (sin distinguir mayúsculas ni acentos, resuelto en el propio backend ya que la
+lista está paginada — un filtro en el cliente solo vería la página ya cargada). Lo hace
+`Game::nameContains()`: `translate()` en PostgreSQL y, como SQLite no lo tiene, una
+función de PHP registrada en la conexión. Encadenar un `replace()` por letra daba 500 en
+SQLite ("parser stack overflow"), así que un cambio aquí hay que probarlo en los dos.
 Cada partida lleva `game.base_game_name` (mismo campo que ya expone
 `GameResource` para la colección/picker) — si la partida se jugó contra
 una expansión, el frontend lo muestra como "Expansión de {nombre}" bajo
