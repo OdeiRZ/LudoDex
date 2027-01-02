@@ -210,6 +210,76 @@ describe('GameDetailModal', () => {
     document.body.style.overflow = ''
   })
 
+  describe('details of the game', () => {
+    it('shows what is known of the game, with its tags translated, and skips what is not', () => {
+      const wrapper = mountModal(
+        makeGame({
+          bgg_id: 237182,
+          min_players: 2,
+          max_players: 4,
+          min_playtime_minutes: 60,
+          max_playtime_minutes: 90,
+          weight: 3.816,
+          bgg_rank: 27,
+          categories: ['Card Game'],
+        }),
+      )
+
+      const facts = wrapper.findAll('.fact').map((fact) => fact.text())
+      expect(facts).toEqual([
+        'Jugadores2–4',
+        'Duración60–90 min',
+        'Complejidad3,8 de 5',
+        'Ranking BGG#27',
+      ])
+      expect(wrapper.find('.tag-group').text()).toContain('Juego de cartas')
+      expect(wrapper.find('a').attributes('href')).toBe(
+        'https://boardgamegeek.com/boardgame/237182',
+      )
+    })
+
+    it('completes a play, which only carries the name, with the data of the collection', () => {
+      useGamesStore().collection = [
+        makeEntry({ id: 'g1', year_published: 1995 }, 'owned', {
+          plays_count: 12,
+          last_played_at: '2026-08-03',
+        }),
+      ]
+      const wrapper = mount(GameDetailModal, {
+        props: { game: { id: 'g1', name: 'Catan', image_url: null, description: null } },
+        global: { plugins: [i18n] },
+      })
+
+      expect(wrapper.findAll('.fact').map((fact) => fact.text())).toEqual([
+        'Año1995',
+        'Partidas12',
+        'Última partida3 de agosto de 2026',
+      ])
+    })
+
+    it('says that an owned game has never been played', () => {
+      const entry = makeEntry({ id: 'g1' }, 'owned', { plays_count: 0, last_played_at: null })
+      useGamesStore().collection = [entry]
+
+      expect(mountModal(entry.game).text()).toContain('Sin estrenar')
+    })
+
+    it('logs a play from here, and Escape closes the form before the dialog', async () => {
+      const wrapper = mountModal(makeGame({ id: 'g1' }))
+
+      await wrapper.find('.log-play').trigger('click')
+      expect(wrapper.findComponent({ name: 'PlayForm' }).props('gameId')).toBe('g1')
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await wrapper.vm.$nextTick()
+      expect(wrapper.findComponent({ name: 'PlayForm' }).exists()).toBe(false)
+      expect(wrapper.emitted('close')).toBeUndefined()
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      expect(wrapper.emitted('close')).toHaveLength(1)
+    })
+  })
+
   describe('focus management', () => {
     it('moves focus to the dialog panel itself when it opens', () => {
       const wrapper = mount(GameDetailModal, {

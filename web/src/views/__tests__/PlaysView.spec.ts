@@ -73,6 +73,57 @@ async function mountPlays(bggUsername?: string | null) {
   return { wrapper, store, authStore }
 }
 
+describe('PlaysView manual plays', () => {
+  async function mountLoaded(entries: Play[]) {
+    const mounted = await mountPlays()
+    const store = usePlaysStore()
+    store.entries = entries
+    store.loaded = true
+    await mounted.wrapper.vm.$nextTick()
+    return { ...mounted, store }
+  }
+
+  it('lets you change or delete only the ones logged by hand', async () => {
+    const { wrapper } = await mountLoaded([
+      makePlay({ id: 'mine', is_manual: true }),
+      makePlay({ id: 'bgg', is_manual: false }),
+    ])
+
+    expect(wrapper.findAll('.play-row')).toHaveLength(2)
+    expect(wrapper.findAll('.play-actions')).toHaveLength(1)
+
+    await wrapper.find('.play-actions .btn').trigger('click')
+    expect(wrapper.findComponent({ name: 'PlayForm' }).props('play')?.id).toBe('mine')
+  })
+
+  it('asks for a second click before deleting', async () => {
+    const { wrapper, store } = await mountLoaded([makePlay({ id: 'mine', is_manual: true })])
+    const remove = vi.spyOn(store, 'deletePlay').mockResolvedValue()
+    const button = wrapper.find('.play-actions .btn-danger')
+
+    await button.trigger('click')
+    expect(remove).not.toHaveBeenCalled()
+    expect(button.attributes('aria-label')).toBe('¿Seguro?: Catan')
+
+    await button.trigger('click')
+    await flushPromises()
+    expect(remove).toHaveBeenCalledWith('mine')
+    expect(useToastStore().message).toBe('Partida borrada.')
+  })
+
+  it('opens the form from the header and from the empty state, loading the games it offers', async () => {
+    const { wrapper } = await mountLoaded([])
+    const fetchGames = vi.spyOn(useGamesStore(), 'fetchAll').mockResolvedValue()
+
+    await wrapper.find('.empty-state .link-button').trigger('click')
+    expect(wrapper.findComponent({ name: 'PlayForm' }).exists()).toBe(true)
+    expect(fetchGames).toHaveBeenCalled()
+
+    await wrapper.find('.log-play-btn').trigger('click')
+    expect(wrapper.findComponent({ name: 'PlayForm' }).exists()).toBe(false)
+  })
+})
+
 describe('PlaysView', () => {
   beforeEach(() => {
     vi.restoreAllMocks()

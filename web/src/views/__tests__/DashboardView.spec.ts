@@ -291,7 +291,7 @@ describe('DashboardView', () => {
         makeEntry({ name: 'Catan' }),
       ])
 
-      expect(wrapper.find('.count').text()).toBe('2 base · 1 expansiones')
+      expect(wrapper.find('.count').text()).toBe('2 base · 1 expansión')
     })
 
     it('labels the header count "expansiones" while that type filter is picked', async () => {
@@ -302,7 +302,7 @@ describe('DashboardView', () => {
 
       await wrapper.find('.type-filter').setValue('expansion')
 
-      expect(wrapper.find('.count').text()).toBe('1 expansiones')
+      expect(wrapper.find('.count').text()).toBe('1 expansión')
     })
 
     it('labels the header count "juegos base" while that type filter is picked', async () => {
@@ -313,13 +313,13 @@ describe('DashboardView', () => {
 
       await wrapper.find('.type-filter').setValue('base')
 
-      expect(wrapper.find('.count').text()).toBe('1 juegos base')
+      expect(wrapper.find('.count').text()).toBe('1 juego base')
     })
 
     it('shows the plain total when the collection has no expansions at all', () => {
       const { wrapper } = mountDashboard([makeEntry({ name: 'Catan' })])
 
-      expect(wrapper.find('.count').text()).toBe('1 juegos')
+      expect(wrapper.find('.count').text()).toBe('1 juego')
     })
 
     it('splits by only what matches the active search, not the whole collection', async () => {
@@ -332,7 +332,7 @@ describe('DashboardView', () => {
 
       await wrapper.find('input[type="search"]').setValue('root')
 
-      expect(wrapper.find('.count').text()).toBe('1 base · 1 expansiones')
+      expect(wrapper.find('.count').text()).toBe('1 base · 1 expansión')
     })
 
     it('never shows a BGG rank badge on an expansion, even if one has a bgg_id/rank of its own', () => {
@@ -486,7 +486,7 @@ describe('DashboardView', () => {
       const catanCard = wrapper
         .findAll('.game-card')
         .find((card) => card.text().includes('Catan') && !card.text().includes('Seafarers'))
-      expect(catanCard?.text()).toContain('+1 expansiones')
+      expect(catanCard?.text()).toContain('+1 expansión')
     })
 
     it('shows an "Expansión de X" badge on the expansion itself, not a count', () => {
@@ -609,7 +609,7 @@ describe('DashboardView', () => {
 
     const detailsButton = wrapper.find('.details-icon-button')
     expect(detailsButton.exists()).toBe(true)
-    expect(detailsButton.attributes('aria-label')).toBe('Ver detalles')
+    expect(detailsButton.attributes('aria-label')).toBe('Ver detalles: Root')
     expect(wrapper.findAll('.card-actions .btn')).toHaveLength(2)
 
     expect(wrapper.findComponent({ name: 'GameDetailModal' }).exists()).toBe(false)
@@ -617,6 +617,72 @@ describe('DashboardView', () => {
     await detailsButton.trigger('click')
 
     expect(wrapper.findComponent({ name: 'GameDetailModal' }).exists()).toBe(true)
+  })
+
+  describe('plays', () => {
+    const entries = () => [
+      makeEntry({ name: 'Catan' }, 'owned', { plays_count: 3, last_played_at: '2026-05-01' }),
+      makeEntry({ name: 'Root' }, 'owned', { plays_count: 9, last_played_at: '2026-02-01' }),
+      makeEntry({ name: 'Brass' }, 'owned', { plays_count: 0, last_played_at: null }),
+      makeEntry({ name: 'Ark Nova' }, 'wishlist', { plays_count: 0, last_played_at: null }),
+    ]
+    const names = (wrapper: ReturnType<typeof mountDashboard>['wrapper']) =>
+      wrapper.findAll('.game-card h2').map((h2) => h2.text())
+
+    it('sorts by most played first and shows the count on each card', async () => {
+      const { wrapper } = mountDashboard(entries())
+
+      await wrapper.find('.sort-criterion').setValue('plays')
+
+      expect(names(wrapper)).toEqual(['Root', 'Catan', 'Ark Nova', 'Brass'])
+      expect(wrapper.find('.game-card').text()).toContain('9 partidas')
+      expect(wrapper.find('.az-scrubber').exists()).toBe(false)
+    })
+
+    it('sorts by the longest without playing, leaving never played games last', async () => {
+      const { wrapper } = mountDashboard(entries())
+
+      await wrapper.find('.sort-criterion').setValue('lastPlayed')
+      expect(names(wrapper)).toEqual(['Root', 'Catan', 'Ark Nova', 'Brass'])
+
+      await wrapper.find('.sort-toggle').trigger('click')
+      expect(names(wrapper)).toEqual(['Catan', 'Root', 'Ark Nova', 'Brass'])
+    })
+
+    it('filters by status, and "unplayed" leaves out the wishlist', async () => {
+      const { wrapper } = mountDashboard(entries())
+
+      await wrapper.find('.type-filter').setValue('wishlist')
+      expect(names(wrapper)).toEqual(['Ark Nova'])
+
+      await wrapper.find('.type-filter').setValue('unplayed')
+      expect(names(wrapper)).toEqual(['Brass'])
+    })
+  })
+
+  it('offers to clear the filters when nothing matches them', async () => {
+    const { wrapper } = mountDashboard([makeEntry({ name: 'Root' })])
+
+    await wrapper.find('input[type="search"]').setValue('catan')
+    expect(wrapper.find('.game-card').exists()).toBe(false)
+
+    await wrapper.find('.clear-filters').trigger('click')
+    expect(wrapper.find('.game-card').text()).toContain('Root')
+  })
+
+  it('keeps the search, filter and sort after leaving and coming back', async () => {
+    const { wrapper } = mountDashboard([makeEntry({ name: 'Root' }), makeEntry({ name: 'Catan' })])
+    await wrapper.find('input[type="search"]').setValue('roo')
+    await wrapper.find('.type-filter').setValue('base')
+    wrapper.unmount()
+
+    const again = mount(DashboardView, {
+      global: { stubs: { RouterLink: true }, plugins: [i18n] },
+    })
+
+    expect((again.find('input[type="search"]').element as HTMLInputElement).value).toBe('roo')
+    expect((again.find('.type-filter').element as HTMLSelectElement).value).toBe('base')
+    expect(again.findAll('.game-card')).toHaveLength(1)
   })
 
   it('shows a retry option instead of a blank page when the initial fetch fails', async () => {

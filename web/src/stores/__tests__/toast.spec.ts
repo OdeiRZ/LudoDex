@@ -50,6 +50,17 @@ describe('toast store', () => {
     expect(toast.type).toBe('success')
   })
 
+  it('leaves an error on screen longer than a confirmation', () => {
+    const toast = useToastStore()
+
+    toast.show('No se ha podido eliminar.', 'error')
+    vi.advanceTimersByTime(3000)
+    expect(toast.message).toBe('No se ha podido eliminar.')
+
+    vi.advanceTimersByTime(4000)
+    expect(toast.message).toBeNull()
+  })
+
   it('accepts an explicit error type', () => {
     const toast = useToastStore()
 

@@ -2,10 +2,12 @@ import { isAxiosError } from 'axios'
 import { defineStore } from 'pinia'
 import { apiClient, clearStoredToken, getStoredToken, storeToken } from '@/lib/api'
 import { resetBootstrap, takeBootstrap } from '@/lib/bootstrap'
+import { deviceName } from '@/lib/deviceName'
 import { useBggImportStore } from './bggImport'
 import { useFriendDetailStore } from './friendDetail'
 import { useFriendsStore } from './friends'
 import { useGamesStore } from './games'
+import { useListFiltersStore } from './listFilters'
 import { usePlaysStore } from './plays'
 import { useShareLinkStore } from './shareLink'
 
@@ -62,9 +64,14 @@ interface AuthState {
   token: string | null
 }
 
-// Labels the token so a future "sesiones activas" screen could tell devices
-// apart; not tied to any real device detection for now.
-const DEVICE_NAME = 'LudoDex Web'
+/** Un dispositivo con la sesión abierta (cada inicio de sesión es un token aparte). */
+export interface DeviceSession {
+  id: number
+  device_name: string
+  last_used_at: string | null
+  created_at: string | null
+  current: boolean
+}
 
 export const useAuthStore = defineStore('auth', {
   state: (): AuthState => ({
@@ -80,7 +87,7 @@ export const useAuthStore = defineStore('auth', {
     async register(payload: RegisterPayload) {
       const { data } = await apiClient.post('/register', {
         ...payload,
-        device_name: DEVICE_NAME,
+        device_name: deviceName(),
       })
 
       this.setSession(data.user, data.token)
@@ -89,7 +96,7 @@ export const useAuthStore = defineStore('auth', {
     async login(payload: LoginPayload) {
       const { data } = await apiClient.post('/login', {
         ...payload,
-        device_name: DEVICE_NAME,
+        device_name: deviceName(),
       })
 
       this.setSession(data.user, data.token)
@@ -113,6 +120,26 @@ export const useAuthStore = defineStore('auth', {
     async deleteAccount(currentPassword: string) {
       await apiClient.delete('/user', { data: { current_password: currentPassword } })
       this.clearSession()
+    },
+
+    async fetchSessions(): Promise<DeviceSession[]> {
+      const { data } = await apiClient.get('/user/sessions')
+      return data.data
+    },
+
+    async closeSession(id: number) {
+      await apiClient.delete(`/user/sessions/${id}`)
+    },
+
+    /** Todas menos la de este dispositivo. */
+    async closeOtherSessions() {
+      await apiClient.delete('/user/sessions')
+    },
+
+    /** Todo lo guardado de la cuenta, en el JSON que se descarga. */
+    async exportData(): Promise<unknown> {
+      const { data } = await apiClient.get('/user/export')
+      return data
     },
 
     async updateProfile(payload: UpdateProfilePayload) {
@@ -202,6 +229,7 @@ export const useAuthStore = defineStore('auth', {
       // sin esto, la siguiente cuenta de la misma pestaña veía el enlace de la
       // anterior (con botón de copiar) y sus listas de amigo.
       useShareLinkStore().$reset()
+      useListFiltersStore().$reset()
       useFriendDetailStore().$reset()
       try {
         localStorage.removeItem('ludodex_pending_bgg_import')

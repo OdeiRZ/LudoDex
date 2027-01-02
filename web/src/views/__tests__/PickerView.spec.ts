@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import PickerView from '@/views/PickerView.vue'
 import { useGamesStore, type UserGame } from '@/stores/games'
 import { useFriendsStore, type FriendEntry } from '@/stores/friends'
+import { useListFiltersStore } from '@/stores/listFilters'
 import { makeEntry, makeGame } from '@/stores/__tests__/gameFixtures'
 import { i18n } from '@/i18n'
 
@@ -33,6 +34,76 @@ describe('PickerView', () => {
   // clear it so one test's toggle doesn't leak into the next.
   beforeEach(() => {
     localStorage.clear()
+  })
+
+  describe('weight and random pick', () => {
+    const entries = () => [
+      makeEntry({ name: 'Ligero', weight: 1.4 }),
+      makeEntry({ name: 'Medio', weight: 2 }),
+      makeEntry({ name: 'Denso', weight: 3.9 }),
+      makeEntry({ name: 'Sin dato', weight: null }),
+    ]
+    const names = (wrapper: ReturnType<typeof mountPicker>) =>
+      wrapper.findAll('.game-card h2').map((h2) => h2.text())
+
+    it('filters by weight without hiding the games BGG has no weight for', async () => {
+      const wrapper = mountPicker(entries())
+
+      await wrapper.find('.weight-field input[value="light"]').setValue()
+      expect(names(wrapper)).toEqual(['Ligero', 'Sin dato'])
+
+      await wrapper.find('.weight-field input[value="medium"]').setValue()
+      expect(names(wrapper)).toEqual(['Medio', 'Sin dato'])
+
+      await wrapper.find('.weight-field input[value="heavy"]').setValue()
+      expect(names(wrapper)).toEqual(['Denso', 'Sin dato'])
+    })
+
+    it('picks one of the filtered games, never the same twice in a row', async () => {
+      const wrapper = mountPicker(entries())
+      await wrapper.find('input[type="search"]').setValue('o')
+      const button = wrapper.find('.random-btn')
+      expect(button.text()).toBe('Elige por mí')
+
+      let previous = ''
+      for (let i = 0; i < 12; i++) {
+        await button.trigger('click')
+        const picked = wrapper.find('.random-name').text()
+        expect(names(wrapper)).toContain(picked)
+        expect(picked).not.toBe(previous)
+        previous = picked
+      }
+      expect(button.text()).toBe('Otro')
+    })
+
+    it('drops the pick when a new filter leaves it out, and opens its details on click', async () => {
+      const wrapper = mountPicker([makeEntry({ name: 'Uno' }), makeEntry({ name: 'Dos' })])
+      await wrapper.find('.random-btn').trigger('click')
+      await wrapper.find('.random-name').trigger('click')
+      expect(wrapper.findComponent({ name: 'GameDetailModal' }).exists()).toBe(true)
+
+      const other = wrapper.find('.random-name').text() === 'Uno' ? 'dos' : 'uno'
+      await wrapper.find('input[type="search"]').setValue(other)
+      expect(wrapper.find('.random-name').exists()).toBe(false)
+    })
+
+    it('clears every filter at once when nothing matches', async () => {
+      const wrapper = mountPicker([makeEntry({ name: 'Uno', min_players: 3, max_players: 4 })])
+      expect(wrapper.find('.game-card').exists()).toBe(false)
+
+      await wrapper.find('.clear-filters').trigger('click')
+      expect(names(wrapper)).toEqual(['Uno'])
+    })
+  })
+
+  it('forgets a friend left selected who is no longer a friend', async () => {
+    const wrapper = mountPicker([makeEntry({ name: 'Root' })])
+    useListFiltersStore().picker.selectedFriendIds = [99]
+    wrapper.unmount()
+
+    mount(PickerView, { global: { stubs: { RouterLink: true }, plugins: [i18n] } })
+
+    expect(useListFiltersStore().picker.selectedFriendIds).toEqual([])
   })
 
   it('only lists owned games, never wishlist entries or expansions', () => {
@@ -163,7 +234,7 @@ describe('PickerView', () => {
 
     it('shows a count of the currently filtered results, not the full collection', async () => {
       // Default player filter (2) only matches Root.
-      expect(wrapper.find('.count').text()).toBe('1 juegos')
+      expect(wrapper.find('.count').text()).toBe('1 juego')
 
       await wrapper.find('#players').setValue('')
 
@@ -176,9 +247,11 @@ describe('PickerView', () => {
       const detailButtons = wrapper.findAll('.details-icon-button')
 
       expect(detailButtons).toHaveLength(3)
-      expect(detailButtons.every((btn) => btn.attributes('aria-label') === 'Ver detalles')).toBe(
-        true,
-      )
+      expect(detailButtons.map((btn) => btn.attributes('aria-label'))).toEqual([
+        'Ver detalles: Catan',
+        'Ver detalles: Friday',
+        'Ver detalles: Root',
+      ])
 
       expect(wrapper.findComponent({ name: 'GameDetailModal' }).exists()).toBe(false)
 
@@ -450,7 +523,7 @@ describe('PickerView', () => {
 
       const wrapper = mountPicker([root, expansion])
 
-      expect(wrapper.find('.game-card').text()).toContain('+1 expansiones')
+      expect(wrapper.find('.game-card').text()).toContain('+1 expansión')
     })
 
     it('never shows the badge for a game with no expansions in the collection', () => {

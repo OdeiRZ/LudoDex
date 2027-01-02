@@ -31,7 +31,8 @@ export function makeGame(overrides: Partial<Game> = {}): Game {
 export function makeEntry(
   game: Partial<Game> = {},
   status: UserGame['status'] = 'owned',
+  extra: Partial<Pick<UserGame, 'plays_count' | 'last_played_at'>> = {},
 ): UserGame {
   const builtGame = makeGame(game)
-  return { id: builtGame.id, status, game: builtGame }
+  return { id: builtGame.id, status, game: builtGame, ...extra }
 }

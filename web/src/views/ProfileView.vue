@@ -11,6 +11,8 @@ import UserAvatar from '@/components/UserAvatar.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import PasswordInput from '@/components/PasswordInput.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
+import ExportDataCard from '@/components/ExportDataCard.vue'
+import SessionsCard from '@/components/SessionsCard.vue'
 import ShareCollectionCard from '@/components/ShareCollectionCard.vue'
 
 const auth = useAuthStore()
@@ -124,6 +126,12 @@ const deleting = ref(false)
 const deletePassword = ref('')
 const deleteError = ref('')
 const deleteSubmitting = ref(false)
+
+function onCancelDelete() {
+  deleting.value = false
+  deletePassword.value = ''
+  deleteError.value = ''
+}
 
 async function onDeleteAccount() {
   deleteError.value = ''
@@ -419,6 +427,10 @@ async function onSubmitPassword() {
       </form>
     </section>
 
+    <SessionsCard />
+
+    <ExportDataCard />
+
     <section class="card">
       <h2>{{ $t('profile.deleteAccount') }}</h2>
       <p>{{ $t('profile.deleteAccountHint') }}</p>
@@ -438,9 +450,14 @@ async function onSubmitPassword() {
           />
         </div>
         <p v-if="deleteError" role="alert" class="alert alert-error">{{ deleteError }}</p>
-        <button type="submit" class="btn btn-danger" :disabled="deleteSubmitting">
-          {{ deleteSubmitting ? $t('common.saving') : $t('profile.deleteAccountConfirm') }}
-        </button>
+        <div class="delete-actions">
+          <button type="button" class="btn" :disabled="deleteSubmitting" @click="onCancelDelete">
+            {{ $t('common.cancel') }}
+          </button>
+          <button type="submit" class="btn btn-danger" :disabled="deleteSubmitting">
+            {{ deleteSubmitting ? $t('profile.deleting') : $t('profile.deleteAccountConfirm') }}
+          </button>
+        </div>
       </form>
     </section>
   </div>
@@ -529,5 +546,12 @@ layout PequeDex already uses for this. */
 
 h2 {
   margin-bottom: var(--space-4);
+}
+
+.delete-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 </style>

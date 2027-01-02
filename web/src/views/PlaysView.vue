@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import { useGamesStore } from '@/stores/games'
 import { usePlaysStore, type Play } from '@/stores/plays'
 import { useToastStore } from '@/stores/toast'
 import { useFeedback } from '@/composables/useFeedback'
@@ -12,8 +13,10 @@ import { formatDuration, groupPlaysByMonth, playDate, type PlayMonthGroup } from
 import ActivityChart from '@/components/ActivityChart.vue'
 import GameDetailModal from '@/components/GameDetailModal.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
+import PlayForm from '@/components/PlayForm.vue'
 
 const auth = useAuthStore()
+const games = useGamesStore()
 const plays = usePlaysStore()
 const toast = useToastStore()
 const feedback = useFeedback()
@@ -117,6 +120,55 @@ async function onReimportConfirm() {
     reimporting.value = false
   }
 }
+
+// Apuntar una partida a mano. El formulario ofrece los juegos de la colección, que puede no estar
+// cargada si se entró directamente en esta página.
+const logPanelOpen = ref(false)
+const editingPlayId = ref<string | null>(null)
+
+function openLogPanel() {
+  feedback.tap()
+  editingPlayId.value = null
+  logPanelOpen.value = !logPanelOpen.value
+  if (logPanelOpen.value && !games.loaded) games.fetchAll()
+}
+
+function onEditPlay(playId: string) {
+  feedback.tap()
+  logPanelOpen.value = false
+  editingPlayId.value = playId
+}
+
+// Mismo "toca otra vez para confirmar" que al quitar un juego de la colección.
+const confirmingDeleteId = ref<string | null>(null)
+const deletingId = ref<string | null>(null)
+let confirmingDeleteTimeout: ReturnType<typeof setTimeout> | undefined
+
+async function onDeletePlay(playId: string) {
+  clearTimeout(confirmingDeleteTimeout)
+
+  if (confirmingDeleteId.value !== playId) {
+    feedback.tap()
+    confirmingDeleteId.value = playId
+    confirmingDeleteTimeout = setTimeout(() => {
+      confirmingDeleteId.value = null
+    }, 4000)
+    return
+  }
+
+  confirmingDeleteId.value = null
+  deletingId.value = playId
+  try {
+    await plays.deletePlay(playId)
+    toast.show(t('plays.deleted'))
+  } catch (err) {
+    toast.show(requestErrorMessage(err, t('plays.deleteError')), 'error')
+  } finally {
+    deletingId.value = null
+  }
+}
+
+onUnmounted(() => clearTimeout(confirmingDeleteTimeout))
 
 // "n/d" when nothing has a known duration (a fresh import from an
 // account that never logs play length, say) rather than "0 min" - total
@@ -316,6 +368,16 @@ onMounted(() => {
   <div class="plays">
     <div class="plays-header">
       <h1>{{ $t('plays.title') }}</h1>
+      <button
+        v-if="plays.loaded"
+        v-press
+        type="button"
+        class="btn btn-primary log-play-btn"
+        :aria-expanded="logPanelOpen"
+        @click="openLogPanel"
+      >
+        {{ $t('plays.logPlay') }}
+      </button>
       <!-- Same visibility rule as the search box below (see its own
       comment) - reimporting only makes sense once something's already
       been imported; before that, the empty state's own link to the
@@ -347,7 +409,17 @@ onMounted(() => {
       </button>
     </div>
 
-    <div v-if="reimportPanelOpen" class="reimport-panel card" role="dialog">
+    <div v-if="logPanelOpen" class="log-panel card">
+      <h2>{{ $t('playForm.title') }}</h2>
+      <PlayForm @saved="logPanelOpen = false" @cancel="logPanelOpen = false" />
+    </div>
+
+    <div
+      v-if="reimportPanelOpen"
+      class="reimport-panel card"
+      role="dialog"
+      :aria-label="$t('plays.reimportButton')"
+    >
       <p>{{ $t('plays.reimportWarning') }}</p>
       <label for="reimport-username">{{ $t('importBgg.username') }}</label>
       <div class="reimport-row">
@@ -367,7 +439,7 @@ onMounted(() => {
         the input that room back instead of just wasting it on a button
         nobody can use anyway. -->
         <button v-if="!reimporting" type="button" class="btn" @click="onCancelReimport">
-          {{ $t('dashboard.cancel') }}
+          {{ $t('common.cancel') }}
         </button>
         <button
           v-press
@@ -510,6 +582,10 @@ onMounted(() => {
 
     <p v-else-if="plays.entries.length === 0 && !plays.search" class="empty-state">
       {{ $t('plays.empty') }}<br />
+      <button type="button" class="link-button" @click="openLogPanel">
+        {{ $t('plays.logFirst') }}
+      </button>
+      {{ $t('plays.emptyOr') }}
       <RouterLink :to="{ name: 'import-bgg', query: { tab: 'plays' } }">{{
         $t('plays.importLink')
       }}</RouterLink>.
@@ -533,7 +609,9 @@ onMounted(() => {
             <button
               type="button"
               class="play-cover-button"
-              :aria-label="$t('picker.viewDetails')"
+              :aria-label="
+                $t('common.actionFor', { action: $t('picker.viewDetails'), name: play.game.name })
+              "
               :title="$t('picker.viewDetails')"
               @click="detailGame = play.game"
             >
@@ -542,6 +620,8 @@ onMounted(() => {
                 :src="play.game.image_url"
                 alt=""
                 class="play-cover"
+                loading="lazy"
+                decoding="async"
               />
               <img v-else :src="FALLBACK_ICON_URL" alt="" class="play-cover play-cover-fallback" />
             </button>
@@ -560,6 +640,45 @@ onMounted(() => {
             <span v-if="play.duration_minutes" class="play-duration">{{
               formatDuration(play.duration_minutes, t)
             }}</span>
+
+            <!-- Las importadas de BGG se cambian allí: aquí volverían a su estado anterior. -->
+            <div v-if="play.is_manual && editingPlayId !== play.id" class="play-actions">
+              <button
+                type="button"
+                class="btn"
+                :aria-label="
+                  $t('common.actionFor', { action: $t('plays.edit'), name: play.game.name })
+                "
+                @click="onEditPlay(play.id)"
+              >
+                {{ $t('plays.edit') }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-danger"
+                :class="{ 'btn-danger-confirm': confirmingDeleteId === play.id }"
+                :aria-label="
+                  $t('common.actionFor', {
+                    action: $t(
+                      confirmingDeleteId === play.id ? 'plays.deleteConfirm' : 'plays.delete',
+                    ),
+                    name: play.game.name,
+                  })
+                "
+                :disabled="deletingId === play.id"
+                @click="onDeletePlay(play.id)"
+              >
+                {{ $t(confirmingDeleteId === play.id ? 'plays.deleteConfirm' : 'plays.delete') }}
+              </button>
+            </div>
+
+            <PlayForm
+              v-if="editingPlayId === play.id"
+              class="play-edit"
+              :play="play"
+              @saved="editingPlayId = null"
+              @cancel="editingPlayId = null"
+            />
           </li>
         </TransitionGroup>
       </section>
@@ -604,9 +723,37 @@ h1 {
 .plays-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin-bottom: var(--space-4);
+}
+
+.plays-header h1 {
+  flex: 1;
+  min-width: 0;
+}
+
+.log-play-btn {
+  flex-shrink: 0;
+}
+
+.log-panel {
+  margin-bottom: var(--space-4);
+}
+
+.log-panel h2 {
+  margin-bottom: var(--space-3);
+  font-size: 1rem;
+}
+
+/* Un botón con aspecto de enlace: abre el formulario en esta misma página. */
+.link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .stats-bar {
@@ -897,6 +1044,7 @@ the full row width instead of its own natural checkbox size. */
 
 .play-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
@@ -1007,8 +1155,26 @@ without it. */
 
 .play-info {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
+}
+
+/* En su propia línea, a la derecha: junto al nombre no cabían en un móvil. */
+.play-actions {
+  display: flex;
+  flex-basis: 100%;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.play-actions .btn {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.8rem;
+}
+
+.play-edit {
+  flex-basis: 100%;
 }
 
 .play-name {

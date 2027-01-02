@@ -22,6 +22,54 @@ describe('useGamesStore', () => {
     vi.mocked(apiClient.delete).mockReset()
   })
 
+  describe('refreshInBackground', () => {
+    it('replaces the collection without showing it as loading', async () => {
+      const store = useGamesStore()
+      store.loaded = true
+      store.collection = [makeEntry({ id: 'g1' }, 'owned', { plays_count: 4 })]
+      vi.mocked(apiClient.get).mockResolvedValue({
+        data: { data: [makeEntry({ id: 'g1' }, 'owned', { plays_count: 5 })] },
+      })
+
+      const refresh = store.refreshInBackground()
+      expect(store.loading).toBe(false)
+      await refresh
+
+      expect(apiClient.get).toHaveBeenCalledExactlyOnceWith('/games')
+      expect(store.collection[0].plays_count).toBe(5)
+    })
+
+    it('asks again when the collection changes while the answer is on its way', async () => {
+      const store = useGamesStore()
+      store.loaded = true
+      const added = makeEntry({ id: 'new' })
+      vi.mocked(apiClient.post).mockResolvedValue({ data: { data: added } })
+      vi.mocked(apiClient.get)
+        .mockImplementationOnce(async () => {
+          await store.createGame({} as never)
+          return { data: { data: [] } }
+        })
+        .mockResolvedValue({ data: { data: [added] } })
+
+      await store.refreshInBackground()
+
+      expect(apiClient.get).toHaveBeenCalledTimes(2)
+      expect(store.collection.map((entry) => entry.id)).toEqual(['new'])
+    })
+
+    it('does nothing before the collection has been loaded, and keeps it if the request fails', async () => {
+      const store = useGamesStore()
+      await store.refreshInBackground()
+      expect(apiClient.get).not.toHaveBeenCalled()
+
+      store.loaded = true
+      store.collection = [makeEntry({ id: 'g1' })]
+      vi.mocked(apiClient.get).mockRejectedValue(new Error('red'))
+      await store.refreshInBackground()
+      expect(store.collection).toHaveLength(1)
+    })
+  })
+
   it('fetches the collection and catalogs in parallel, marking itself loaded', async () => {
     const entry = makeEntry({ name: 'Root' })
     vi.mocked(apiClient.get).mockImplementation((url: string) => {

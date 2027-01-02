@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import { useFeedback } from '@/composables/useFeedback'
 
-const DISPLAY_MS = 3000
+// Un error hay que leerlo entero para saber qué hacer; una confirmación se entiende de un vistazo.
+const DISPLAY_MS = { success: 3000, error: 7000 }
 
 export type ToastType = 'success' | 'error'
 
@@ -39,7 +40,7 @@ export const useToastStore = defineStore('toast', {
       this.timeoutId = setTimeout(() => {
         this.message = null
         this.timeoutId = null
-      }, DISPLAY_MS)
+      }, DISPLAY_MS[type])
 
       // Acompaña al gesto visual que ya existe (el dado girando en
       // App.vue, ver `diceRolling`) con un sonido/vibración a juego -

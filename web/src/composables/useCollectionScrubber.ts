@@ -1,4 +1,5 @@
 import { computed, onMounted, onUnmounted, ref, type ComputedRef, type Ref } from 'vue'
+import type { GameSortCriterion } from '@/lib/gameSort'
 import type { UserGame } from '@/stores/games'
 
 // An iOS-Contacts-style strip for jumping around a long collection
@@ -14,7 +15,8 @@ import type { UserGame } from '@/stores/games'
 // UserGame entries with the same sort/filter shape, and the drag/
 // hover/bucket machinery below is substantial enough that duplicating
 // it verbatim in both views wasn't worth it.
-export type ScrubberCriterion = 'name' | 'year' | 'rank'
+// Ordenando por partidas no hay tramos a los que saltar, y el índice no se muestra.
+export type ScrubberCriterion = GameSortCriterion
 
 const ALPHABET = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')]
 
@@ -386,7 +388,9 @@ export function useCollectionScrubber(options: UseCollectionScrubberOptions) {
     const el = resolveJumpTarget
       ? resolveJumpTarget([...container.querySelectorAll<HTMLElement>(`[${attr}="${target}"]`)])
       : container.querySelector<HTMLElement>(`[${attr}="${target}"]`)
-    el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    // El CSS que quita las animaciones a quien lo pide no alcanza al desplazamiento por código.
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    el?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' })
   }
 
   // clientY -> bucket is done by position within the strip's own bounding

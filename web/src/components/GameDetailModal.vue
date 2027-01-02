@@ -1,29 +1,89 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { isAxiosError } from 'axios'
-import { useGamesStore } from '@/stores/games'
+import { useI18n } from 'vue-i18n'
+import { useGamesStore, type Game } from '@/stores/games'
 import { FALLBACK_ICON_URL } from '@/lib/assets'
+import { formatRange } from '@/lib/gameMeta'
+import { formatPlayDate } from '@/lib/playFormat'
 import { getLocale } from '@/i18n'
+import { translateCategory } from '@/i18n/bggCategories'
+import { translateMechanic } from '@/i18n/bggMechanics'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
+import PlayForm from '@/components/PlayForm.vue'
 
-// Only the fields this modal actually renders - narrower than the full
-// Game type on purpose, so callers whose own game shape doesn't carry
-// mechanics/categories/etc. (Partidas' own play.game, which is
-// intentionally a slimmer projection - see PlayResource) can reuse this
-// modal without needing to fake the rest of Game just to satisfy the
-// prop type.
-export interface DetailGame {
-  id: string
-  name: string
-  image_url: string | null
-  // Opcionales: las listas ya no los traen y el modal los pide al abrirse.
-  description?: string | null
-  description_es?: string | null
-}
+// Solo el id, el nombre y la imagen son seguros: una partida trae el juego resumido (ver
+// PlayResource), y los demás datos salen de la colección si el juego está en ella.
+export type DetailGame = Pick<Game, 'id' | 'name' | 'image_url'> & Partial<Game>
 
 const props = defineProps<{ game: DetailGame }>()
 const emit = defineEmits<{ close: []; translated: [descriptionEs: string | null] }>()
 const games = useGamesStore()
+const { t } = useI18n()
+
+const collectionEntry = computed(() =>
+  games.collection.find((entry) => entry.game.id === props.game.id),
+)
+
+interface Fact {
+  key: string
+  label: string
+  value: string
+}
+
+const facts = computed<Fact[]>(() => {
+  const game: DetailGame = { ...props.game, ...collectionEntry.value?.game }
+  const decimals = new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 1 })
+  const minutes = formatRange(game.min_playtime_minutes, game.max_playtime_minutes)
+
+  const rows: [string, string | null | undefined][] = [
+    ['players', formatRange(game.min_players, game.max_players)],
+    ['duration', minutes && t('dashboard.duration', { range: minutes })],
+    ['age', game.min_age],
+    [
+      'weight',
+      game.weight ? t('gameDetail.weightValue', { value: decimals.format(game.weight) }) : null,
+    ],
+    [
+      'rating',
+      game.rating ? t('gameDetail.ratingValue', { value: decimals.format(game.rating) }) : null,
+    ],
+    ['rank', game.bgg_rank ? `#${game.bgg_rank}` : null],
+    ['year', game.year_published ? String(game.year_published) : null],
+  ]
+
+  // Solo de los juegos propios: de los de un amigo no se sabe cuánto se han jugado.
+  const entry = collectionEntry.value
+  if (entry?.plays_count) {
+    rows.push(['plays', String(entry.plays_count)])
+    if (entry.last_played_at) rows.push(['lastPlayed', formatPlayDate(entry.last_played_at)])
+  } else if (entry?.plays_count === 0 && entry.status === 'owned') {
+    rows.push(['plays', t('gameDetail.unplayed')])
+  }
+
+  return rows.flatMap(([key, value]) =>
+    value ? [{ key, label: t(`gameDetail.${key}`), value }] : [],
+  )
+})
+
+const tagGroups = computed(() => {
+  const game: DetailGame = { ...props.game, ...collectionEntry.value?.game }
+  const locale = getLocale()
+  return [
+    {
+      key: 'categories',
+      tags: (game.categories ?? []).map((value) => translateCategory(value, locale)),
+    },
+    {
+      key: 'mechanics',
+      tags: (game.mechanics ?? []).map((value) => translateMechanic(value, locale)),
+    },
+  ].filter((group) => group.tags.length > 0)
+})
+
+const bggId = computed(() => props.game.bgg_id ?? collectionEntry.value?.game.bgg_id ?? null)
+
+const loggingPlay = ref(false)
 
 // A local copy, seeded from the prop, rather than reading
 // props.game.description_es directly everywhere below - lets
@@ -121,7 +181,9 @@ function getFocusableElements(): HTMLElement[] {
 
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
-    emit('close')
+    // Con el formulario abierto, Escape cierra solo el formulario: no se pierde lo escrito de más.
+    if (loggingPlay.value) loggingPlay.value = false
+    else emit('close')
 
     return
   }
@@ -213,6 +275,34 @@ onUnmounted(() => {
 
       <h2>{{ game.name }}</h2>
 
+      <dl v-if="facts.length" class="facts">
+        <div v-for="fact in facts" :key="fact.key" class="fact">
+          <dt>{{ fact.label }}</dt>
+          <dd>{{ fact.value }}</dd>
+        </div>
+      </dl>
+
+      <PlayForm
+        v-if="loggingPlay"
+        class="modal-play-form"
+        :game-id="game.id"
+        @saved="loggingPlay = false"
+        @cancel="loggingPlay = false"
+      />
+      <div v-else class="modal-actions">
+        <button v-press type="button" class="btn btn-primary log-play" @click="loggingPlay = true">
+          {{ $t('gameDetail.logPlay') }}
+        </button>
+        <a
+          v-if="bggId"
+          class="btn"
+          :href="`https://boardgamegeek.com/boardgame/${bggId}`"
+          target="_blank"
+          rel="noopener noreferrer"
+          >{{ $t('gameDetail.bggLink') }}</a
+        >
+      </div>
+
       <p v-if="loadingDescription" class="modal-description-empty" role="status">
         <LoadingSpinner :size="22" />
       </p>
@@ -244,6 +334,13 @@ onUnmounted(() => {
       <p v-if="translateFailed" role="alert" class="alert alert-error modal-translate-error">
         {{ translateLimitMessage ?? $t('picker.translateError') }}
       </p>
+
+      <section v-for="group in tagGroups" :key="group.key" class="tag-group">
+        <h3>{{ $t(`gameDetail.${group.key}`) }}</h3>
+        <ul>
+          <li v-for="tag in group.tags" :key="tag" class="badge">{{ tag }}</li>
+        </ul>
+      </section>
     </div>
   </div>
 </template>
@@ -385,6 +482,64 @@ renders at the image's natural ratio with no mismatch to resolve. */
 h2 {
   padding-right: var(--space-6);
   margin-bottom: var(--space-3);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-4);
+}
+
+.fact dt {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.fact dd {
+  margin: 0;
+  color: var(--color-heading);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.modal-play-form {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.tag-group {
+  margin-top: var(--space-4);
+}
+
+.tag-group h3 {
+  margin-bottom: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.tag-group ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Las mecánicas de BGG pueden ser largas ("Colocación de trabajadores con tipos distintos"). */
+.tag-group .badge {
+  white-space: normal;
+  animation: none;
 }
 
 .modal-description {

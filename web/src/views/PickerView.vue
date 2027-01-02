@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, toRefs, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useGamesStore, type UserGame } from '@/stores/games'
 import { useFriendsStore, type FriendCollectionComparison } from '@/stores/friends'
+import { DEFAULT_PLAYERS, useListFiltersStore } from '@/stores/listFilters'
 import { useCollectionDensity } from '@/composables/useCollectionDensity'
 import { useExpansionCounts } from '@/composables/useExpansionCounts'
+import { useGameSort } from '@/composables/useGameSort'
 import {
   useCollectionScrubber,
   normalizeLetter,
@@ -21,6 +23,7 @@ import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import SkeletonGameCard from '@/components/SkeletonGameCard.vue'
 import { useFeedback } from '@/composables/useFeedback'
 import { fitsPlayers, statsWithExpansions } from '@/lib/gameMeta'
+import { compareNames, sortGames } from '@/lib/gameSort'
 import { searchText } from '@/lib/searchText'
 
 const games = useGamesStore()
@@ -51,7 +54,8 @@ function formatNameList(names: string[]): string {
 // below instead of just your own. Union, not intersection: a game counts
 // if any of you owns it (see friendOwnerIds on `pool` below), not only
 // what everyone would have to bring their own copy of.
-const selectedFriendIds = ref<number[]>([])
+const filters = useListFiltersStore()
+const { selectedFriendIds } = toRefs(filters.picker)
 // Cached per friend id, not re-fetched whenever a *different* friend is
 // (de)selected - toggling one off and back on again, or checking a
 // second box, would otherwise re-request every already-loaded friend's
@@ -62,7 +66,7 @@ const friendComparisons = ref(new Map<number, FriendCollectionComparison>())
 // share_activity) doesn't blank out the others who loaded fine.
 const friendErrors = ref(new Set<number>())
 
-watch(selectedFriendIds, async (ids, previousIds) => {
+watch(selectedFriendIds, (ids, previousIds) => {
   const idSet = new Set(ids)
   const previousSet = new Set(previousIds ?? [])
 
@@ -81,11 +85,14 @@ watch(selectedFriendIds, async (ids, previousIds) => {
     }
   }
 
-  const newIds = ids.filter((id) => !previousSet.has(id))
-  if (newIds.length === 0) return
+  void loadFriendCollections(ids.filter((id) => !previousSet.has(id)))
+})
+
+async function loadFriendCollections(ids: number[]) {
+  if (ids.length === 0) return
 
   await Promise.allSettled(
-    newIds.map(async (id) => {
+    ids.map(async (id) => {
       try {
         const comparison = await friends.fetchCollectionComparison(id)
         // Se desmarcó (o se pulsó "Solo") mientras llegaba la respuesta: ya no vale,
@@ -103,7 +110,21 @@ watch(selectedFriendIds, async (ids, previousIds) => {
   // computed depending on them re-evaluate.
   friendComparisons.value = new Map(friendComparisons.value)
   friendErrors.value = new Set(friendErrors.value)
-})
+}
+
+// La selección se conserva al salir de esta página, pero alguien ha podido dejar de ser amigo
+// mientras tanto: sin casilla que desmarcar, su error se quedaba fijo en la lista.
+watch(
+  () => friends.loaded,
+  (loaded) => {
+    if (!loaded) return
+    const known = new Set(friends.friends.map((entry) => entry.user.id))
+    if (selectedFriendIds.value.some((id) => !known.has(id))) {
+      selectedFriendIds.value = selectedFriendIds.value.filter((id) => known.has(id))
+    }
+  },
+  { immediate: true },
+)
 
 const loadingFriendCollection = computed(() =>
   selectedFriendIds.value.some(
@@ -191,48 +212,46 @@ const pool = computed<PickerEntry[]>(() => {
 
 const expansionCounts = useExpansionCounts(pool)
 
-// Starts at 2 rather than empty: the placeholder text has no room to
-// display fully next to the "Solo" button at this width, and most groups
-// browsing this page are more than one person anyway.
-const DEFAULT_PLAYERS = 2
-const players = ref<number | null>(DEFAULT_PLAYERS)
-// Buckets rather than a free-form number: nobody thinks "I have exactly 47
-// minutes", they think "about an hour" - and it doubles as a mobile-friendly
-// tap target instead of opening a number keyboard for one value.
-type DurationBucket = 'any' | '30' | '60' | '90' | '120'
-const durationBucket = ref<DurationBucket>('any')
-// Exclusive on purpose, unlike the underlying data: a game's own
-// is_cooperative/is_competitive flags are independent (a semi-cooperative
-// game can be both), but as a filter "show me either" is a more useful
-// question than "match both flags at once" when browsing.
-const modeFilter = ref<'any' | 'cooperative' | 'competitive'>('any')
-// Only a positive "has a campaign" filter, not its opposite: excluding
-// campaign games specifically is a much rarer need than finding them, so a
-// three-way any/campaign/arcade radio was one option too many.
-const onlyCampaign = ref(false)
-const categoryFilter = ref('')
-const search = ref('')
-
-// Trying this collapsed - starts expanded (same as always), a manual
-// toggle only for now, not persisted - see whether it's worth keeping
-// before wiring it up properly (localStorage, etc.) like density already
-// is.
-const filtersCollapsed = ref(false)
+const {
+  search,
+  players,
+  // Buckets rather than a free-form number: nobody thinks "I have exactly 47
+  // minutes", they think "about an hour" - and it doubles as a mobile-friendly
+  // tap target instead of opening a number keyboard for one value.
+  durationBucket,
+  // Exclusive on purpose, unlike the underlying data: a game's own
+  // is_cooperative/is_competitive flags are independent (a semi-cooperative
+  // game can be both), but as a filter "show me either" is a more useful
+  // question than "match both flags at once" when browsing.
+  modeFilter,
+  weightFilter,
+  // Only a positive "has a campaign" filter, not its opposite: excluding
+  // campaign games specifically is a much rarer need than finding them, so a
+  // three-way any/campaign/arcade radio was one option too many.
+  onlyCampaign,
+  categoryFilter,
+  filtersCollapsed,
+  sortCriterion,
+  sortOrder,
+} = toRefs(filters.picker)
 
 function setFiltersCollapsed(collapsed: boolean) {
   feedback.tap()
   filtersCollapsed.value = collapsed
 }
 
-// Same criterion/order pair as the collection's own sort controls (and the
-// same reasoning for a toggle button over a second radio group) - the
-// collection can come back from the API in an order that has nothing to do
-// with the name (BGG import order, insertion order...), so without this the
-// results here could just as easily land reverse-alphabetical as not.
-type SortCriterion = 'name' | 'rank' | 'year'
+// The collection can come back from the API in an order that has nothing to do
+// with the name (BGG import order, insertion order...), hence a sort of its own.
+const {
+  sortToggleLabel,
+  sortToggleActionLabel,
+  toggleSort: flipSort,
+} = useGameSort(sortCriterion, sortOrder)
 
-const sortCriterion = ref<SortCriterion>('name')
-const sortOrder = ref<'asc' | 'desc'>('asc')
+function toggleSort() {
+  feedback.tap()
+  flipSort()
+}
 
 // GameDetailModal's own translation only patches games.collection (see
 // its own docblock) - a friend's game never lives in that store, so
@@ -245,35 +264,6 @@ function onDetailGameTranslated(descriptionEs: string | null) {
   }
 }
 
-function toggleSort() {
-  feedback.tap()
-  sortOrder.value = sortOrder.value === 'asc' ? 'desc' : 'asc'
-}
-
-const sortToggleLabel = computed(() => {
-  if (sortCriterion.value === 'rank') {
-    return sortOrder.value === 'asc' ? '1 → N' : 'N → 1'
-  }
-
-  if (sortCriterion.value === 'year') {
-    return sortOrder.value === 'asc' ? '▲' : '▼'
-  }
-
-  return sortOrder.value === 'asc' ? 'A → Z' : 'Z → A'
-})
-
-const sortToggleActionLabel = computed(() => {
-  if (sortCriterion.value === 'rank') {
-    return sortOrder.value === 'asc' ? t('dashboard.sortRankDesc') : t('dashboard.sortRankAsc')
-  }
-
-  if (sortCriterion.value === 'year') {
-    return sortOrder.value === 'asc' ? t('dashboard.sortYearDesc') : t('dashboard.sortYearAsc')
-  }
-
-  return sortOrder.value === 'asc' ? t('dashboard.sortDesc') : t('dashboard.sortAsc')
-})
-
 onMounted(() => {
   if (!games.loaded) {
     games.fetchAll()
@@ -281,6 +271,8 @@ onMounted(() => {
   if (!friends.loaded) {
     friends.fetchAll()
   }
+  // Los amigos que seguían marcados de la visita anterior.
+  void loadFriendCollections(selectedFriendIds.value)
 })
 
 // With a single player there's no one to cooperate or compete with, so the
@@ -326,7 +318,7 @@ const effectiveStatsByGameId = computed(() =>
 // would otherwise show up as a choice that can never return a result here.
 const availableCategories = computed(() =>
   [...new Set(playable.value.flatMap(({ game }) => game.categories))].sort((a, b) =>
-    translateCategory(a, locale.value).localeCompare(translateCategory(b, locale.value)),
+    compareNames(translateCategory(a, locale.value), translateCategory(b, locale.value)),
   ),
 )
 
@@ -348,6 +340,13 @@ watch(
 function asFilterNumber(value: number | null): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
+
+// La "complejidad" de BGG, de 1 a 5, en los tres tramos en que se suele hablar de ella.
+const WEIGHTS = {
+  light: { from: 0, to: 2, label: 'picker.weightLight' },
+  medium: { from: 2, to: 3, label: 'picker.weightMedium' },
+  heavy: { from: 3, to: Infinity, label: 'picker.weightHeavy' },
+} as const
 
 // What shows in place of the full filter form while it's collapsed - only
 // the parts that actually narrow the results, so a still-default duration/
@@ -393,6 +392,10 @@ const filterSummary = computed(() => {
     )
   }
 
+  if (weightFilter.value !== 'any') {
+    parts.push(`${t('picker.weight')}: ${t(WEIGHTS[weightFilter.value].label)}`)
+  }
+
   if (onlyCampaign.value) {
     parts.push(t('picker.onlyCampaign'))
   }
@@ -434,6 +437,12 @@ const filtered = computed(() => {
       if (modeFilter.value === 'competitive' && !game.is_competitive) return false
     }
 
+    // Como con los jugadores y la duración: sin el dato de BGG no se descarta el juego.
+    if (weightFilter.value !== 'any' && game.weight !== null) {
+      const { from, to } = WEIGHTS[weightFilter.value]
+      if (game.weight < from || game.weight >= to) return false
+    }
+
     if (onlyCampaign.value && !stats.hasCampaign) return false
 
     if (categoryFilter.value !== '' && !game.categories.includes(categoryFilter.value)) {
@@ -443,45 +452,31 @@ const filtered = computed(() => {
     return true
   })
 
-  if (sortCriterion.value === 'rank') {
-    return base.sort((a, b) => {
-      const rankA = a.game.bgg_rank
-      const rankB = b.game.bgg_rank
-
-      // Same as the collection's own rank sort: unranked games (never
-      // linked to BGG, or too few votes there to place) have no meaningful
-      // position, so they always sink to the bottom regardless of order.
-      if (rankA === null && rankB === null) return 0
-      if (rankA === null) return 1
-      if (rankB === null) return -1
-
-      const cmp = rankA - rankB
-      return sortOrder.value === 'asc' ? cmp : -cmp
-    })
-  }
-
-  if (sortCriterion.value === 'year') {
-    return base.sort((a, b) => {
-      const yearA = a.game.year_published
-      const yearB = b.game.year_published
-
-      // Same reasoning as the rank sort above: a game with no known
-      // publication year has no meaningful position on a timeline, so it
-      // always sinks to the bottom regardless of direction.
-      if (yearA === null && yearB === null) return 0
-      if (yearA === null) return 1
-      if (yearB === null) return -1
-
-      const cmp = yearA - yearB
-      return sortOrder.value === 'asc' ? cmp : -cmp
-    })
-  }
-
-  return base.sort((a, b) => {
-    const cmp = a.game.name.localeCompare(b.game.name)
-    return sortOrder.value === 'asc' ? cmp : -cmp
-  })
+  return sortGames(base, sortCriterion.value, sortOrder.value)
 })
+
+// Un filtro de más deja la lista vacía y, con el formulario plegado, ni se ve cuál es.
+function clearFilters() {
+  feedback.tap()
+  search.value = ''
+  players.value = selectedFriendIds.value.length > 0 ? selectedFriendIds.value.length + 1 : null
+  durationBucket.value = 'any'
+  modeFilter.value = 'any'
+  weightFilter.value = 'any'
+  onlyCampaign.value = false
+  categoryFilter.value = ''
+}
+
+// "Elige por mí": uno al azar de los que pasan los filtros, sin repetir el que se acaba de ver.
+const randomId = ref<string | null>(null)
+// Por id y contra lo filtrado: si un filtro nuevo lo descarta, la propuesta desaparece con él.
+const randomEntry = computed(() => filtered.value.find((entry) => entry.id === randomId.value))
+
+function pickRandom() {
+  feedback.tap()
+  const others = filtered.value.filter((entry) => entry.id !== randomId.value)
+  randomId.value = others[Math.floor(Math.random() * others.length)]?.id ?? randomId.value
+}
 
 const resultsListRef = ref<HTMLElement | null>(null)
 
@@ -675,6 +670,8 @@ const {
             <option value="name">{{ $t('dashboard.sortByName') }}</option>
             <option value="rank">{{ $t('dashboard.sortByRank') }}</option>
             <option value="year">{{ $t('dashboard.sortByYear') }}</option>
+            <option value="plays">{{ $t('dashboard.sortByPlays') }}</option>
+            <option value="lastPlayed">{{ $t('dashboard.sortByLastPlayed') }}</option>
           </select>
           <button
             type="button"
@@ -731,6 +728,16 @@ const {
         <DensityToggle :density="density" @toggle="toggleDensity" />
       </div>
 
+      <fieldset class="weight-field">
+        <legend>{{ $t('picker.weight') }}</legend>
+        <label
+          ><input v-model="weightFilter" type="radio" value="any" /> {{ $t('picker.any') }}</label
+        >
+        <label v-for="(range, key) in WEIGHTS" :key="key"
+          ><input v-model="weightFilter" type="radio" :value="key" /> {{ $t(range.label) }}</label
+        >
+      </fieldset>
+
       <fieldset v-if="friends.friends.length && !isSoloPlayer" class="play-with-field">
         <legend>{{ $t('picker.playWith') }}</legend>
         <label v-for="entry in friends.friends" :key="entry.user.id" class="checkbox-label">
@@ -765,106 +772,136 @@ const {
         $t('picker.addOne')
       }}</RouterLink>.
     </p>
-    <p v-else-if="filtered.length === 0" class="empty-state">
-      {{ $t('picker.noMatches') }}
-    </p>
+    <div v-else-if="filtered.length === 0" class="empty-state">
+      <p role="status">{{ $t('picker.noMatches') }}</p>
+      <button type="button" class="btn clear-filters" @click="clearFilters">
+        {{ $t('dashboard.clearFilters') }}
+      </button>
+    </div>
 
-    <ul v-else ref="resultsListRef" class="results" :class="{ compact: density === 'compact' }">
-      <li
-        v-for="entry in filtered"
-        :key="entry.id"
-        class="game-card"
-        :data-letter="normalizeLetter(entry.game.name)"
-        :data-year-bucket="yearBucket(entry.game.year_published)"
-        :data-rank-bucket="rankBucket(entry.game.bgg_rank)"
-      >
-        <GameCard :image-url="entry.game.image_url" :compact="density === 'compact'">
-          <div class="game-card-header">
-            <h2>{{ entry.game.name }}</h2>
-            <button
-              type="button"
-              class="details-icon-button"
-              :aria-label="$t('picker.viewDetails')"
-              :title="$t('picker.viewDetails')"
-              @click="detailEntry = entry"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"
-                />
-                <circle cx="12" cy="12" r="3" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
+    <template v-else>
+      <div class="random-row">
+        <div class="random-pick" role="status">
+          <template v-if="randomEntry">
+            <span class="random-title">{{ $t('picker.randomTitle') }}</span>
+            <button type="button" class="random-name" @click="detailEntry = randomEntry">
+              {{ randomEntry.game.name }}
             </button>
-          </div>
-          <GameMeta
-            :year="entry.game.year_published"
-            :min-players="effectiveStatsByGameId[entry.game.id]?.minPlayers"
-            :max-players="effectiveStatsByGameId[entry.game.id]?.maxPlayers"
-            :min-minutes="entry.game.min_playtime_minutes"
-            :max-minutes="entry.game.max_playtime_minutes"
-          />
-          <p
-            v-if="
-              entry.friendOwnerIds.length > 0 ||
-              entry.game.is_cooperative ||
-              entry.game.is_competitive ||
-              effectiveStatsByGameId[entry.game.id]?.hasCampaign ||
-              entry.game.bgg_id !== null ||
-              expansionCounts[entry.game.id]
-            "
-            class="tags"
-          >
-            <span
-              v-if="entry.ownedByMe && entry.friendOwnerIds.length > 0"
-              class="badge badge-primary"
-              >{{
-                $t('picker.ownerShared', {
-                  names: formatNameList(ownerNames(entry.friendOwnerIds)),
-                })
-              }}</span
+          </template>
+        </div>
+        <button
+          v-if="filtered.length > 1"
+          v-press
+          type="button"
+          class="btn btn-primary random-btn"
+          @click="pickRandom"
+        >
+          {{ $t(randomEntry ? 'picker.randomAgain' : 'picker.random') }}
+        </button>
+      </div>
+
+      <ul ref="resultsListRef" class="results" :class="{ compact: density === 'compact' }">
+        <li
+          v-for="entry in filtered"
+          :key="entry.id"
+          class="game-card"
+          :data-letter="normalizeLetter(entry.game.name)"
+          :data-year-bucket="yearBucket(entry.game.year_published)"
+          :data-rank-bucket="rankBucket(entry.game.bgg_rank)"
+        >
+          <GameCard :image-url="entry.game.image_url" :compact="density === 'compact'">
+            <div class="game-card-header">
+              <h2>{{ entry.game.name }}</h2>
+              <button
+                type="button"
+                class="details-icon-button"
+                :aria-label="
+                  $t('common.actionFor', {
+                    action: $t('picker.viewDetails'),
+                    name: entry.game.name,
+                  })
+                "
+                :title="$t('picker.viewDetails')"
+                @click="detailEntry = entry"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"
+                  />
+                  <circle cx="12" cy="12" r="3" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
+            <GameMeta
+              :year="entry.game.year_published"
+              :min-players="effectiveStatsByGameId[entry.game.id]?.minPlayers"
+              :max-players="effectiveStatsByGameId[entry.game.id]?.maxPlayers"
+              :min-minutes="entry.game.min_playtime_minutes"
+              :max-minutes="entry.game.max_playtime_minutes"
+            />
+            <p
+              v-if="
+                entry.friendOwnerIds.length > 0 ||
+                entry.game.is_cooperative ||
+                entry.game.is_competitive ||
+                effectiveStatsByGameId[entry.game.id]?.hasCampaign ||
+                entry.game.bgg_id !== null ||
+                expansionCounts[entry.game.id]
+              "
+              class="tags"
             >
-            <span
-              v-if="!entry.ownedByMe && entry.friendOwnerIds.length > 0"
-              class="badge badge-accent"
-              >{{
-                $t('picker.ownerFriend', {
-                  names: formatNameList(ownerNames(entry.friendOwnerIds)),
-                })
-              }}</span
-            >
-            <span v-if="entry.game.is_cooperative" class="badge badge-primary">{{
-              $t('picker.cooperative')
-            }}</span>
-            <span v-if="entry.game.is_competitive" class="badge badge-primary">{{
-              $t('picker.competitive')
-            }}</span>
-            <span
-              v-if="effectiveStatsByGameId[entry.game.id]?.hasCampaign"
-              class="badge badge-accent"
-              >{{ $t('picker.campaign') }}</span
-            >
-            <span v-if="entry.game.bgg_id !== null" class="badge badge-rank">
-              {{
-                entry.game.bgg_rank !== null
-                  ? $t('dashboard.rank', { rank: entry.game.bgg_rank })
-                  : $t('dashboard.unranked')
-              }}
-            </span>
-            <span v-if="expansionCounts[entry.game.id]" class="badge badge-expansion">
-              {{ $t('dashboard.expansionsCount', { count: expansionCounts[entry.game.id] }) }}
-            </span>
-          </p>
-        </GameCard>
-      </li>
-    </ul>
+              <span
+                v-if="entry.ownedByMe && entry.friendOwnerIds.length > 0"
+                class="badge badge-primary"
+                >{{
+                  $t('picker.ownerShared', {
+                    names: formatNameList(ownerNames(entry.friendOwnerIds)),
+                  })
+                }}</span
+              >
+              <span
+                v-if="!entry.ownedByMe && entry.friendOwnerIds.length > 0"
+                class="badge badge-accent"
+                >{{
+                  $t('picker.ownerFriend', {
+                    names: formatNameList(ownerNames(entry.friendOwnerIds)),
+                  })
+                }}</span
+              >
+              <span v-if="entry.game.is_cooperative" class="badge badge-primary">{{
+                $t('picker.cooperative')
+              }}</span>
+              <span v-if="entry.game.is_competitive" class="badge badge-primary">{{
+                $t('picker.competitive')
+              }}</span>
+              <span
+                v-if="effectiveStatsByGameId[entry.game.id]?.hasCampaign"
+                class="badge badge-accent"
+                >{{ $t('picker.campaign') }}</span
+              >
+              <span v-if="entry.game.bgg_id !== null" class="badge badge-rank">
+                {{
+                  entry.game.bgg_rank !== null
+                    ? $t('dashboard.rank', { rank: entry.game.bgg_rank })
+                    : $t('dashboard.unranked')
+                }}
+              </span>
+              <span v-if="expansionCounts[entry.game.id]" class="badge badge-expansion">
+                {{ $t('dashboard.expansionsCount', { count: expansionCounts[entry.game.id] }) }}
+              </span>
+            </p>
+          </GameCard>
+        </li>
+      </ul>
+    </template>
 
     <p
       v-if="!loadingFriendCollection && !allSelectedFriendsFailed && failedFriendNames.length > 0"
@@ -1723,6 +1760,49 @@ elsewhere in this file (Género, Ordenar por) already does. */
   order: 999;
   flex-basis: 100%;
   max-width: none;
+}
+
+/* Complejidad: también en su propia línea, justo antes, por el mismo motivo. */
+.filters > .weight-field {
+  order: 998;
+  flex-basis: 100%;
+}
+
+.clear-filters {
+  margin-top: var(--space-3);
+}
+
+.random-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.random-pick {
+  flex: 1;
+  min-width: 0;
+}
+
+.random-title {
+  margin-right: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.random-name {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-heading);
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 
 /* Wrapped in its own @media (rather than left unconditional) so it

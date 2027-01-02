@@ -34,6 +34,8 @@ function mountProfile() {
   const store = useAuthStore()
   store.user = { ...user }
 
+  vi.spyOn(store, 'fetchSessions').mockResolvedValue([])
+
   const wrapper = mount(ProfileView, { global: { plugins: [makeRouter(), i18n] } })
 
   return { wrapper, store }

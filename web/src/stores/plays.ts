@@ -1,11 +1,14 @@
 import { defineStore } from 'pinia'
 import { apiClient, LONG_REQUEST_TIMEOUT_MS } from '@/lib/api'
+import { useGamesStore } from './games'
 
 export interface Play {
   id: string
   played_at: string
   quantity: number
   duration_minutes: number | null
+  /** Apuntada a mano en LudoDex: solo estas se pueden cambiar o borrar. */
+  is_manual?: boolean
   game: {
     id: string
     bgg_id: number | null
@@ -16,6 +19,14 @@ export interface Play {
     description_es?: string | null
     base_game_name: string | null
   }
+}
+
+/** Lo que se escribe al apuntar una partida a mano. */
+export interface PlayPayload {
+  /** "YYYY-MM-DD" */
+  played_at: string
+  quantity: number
+  duration_minutes: number | null
 }
 
 export interface PlaysImportResult {
@@ -154,7 +165,41 @@ export const usePlaysStore = defineStore('plays', {
         // El servidor se da hasta 300 s (BggPlaysImportService, set_time_limit).
         { timeout: LONG_REQUEST_TIMEOUT_MS },
       )
+      void useGamesStore().refreshInBackground()
       return data.data
+    },
+
+    async createPlay(gameId: string, payload: PlayPayload) {
+      await apiClient.post('/plays', { game_id: gameId, ...payload })
+      await this.playsChanged()
+    },
+
+    async updatePlay(playId: string, payload: PlayPayload) {
+      await apiClient.put(`/plays/${playId}`, payload)
+      await this.playsChanged()
+    },
+
+    async deletePlay(playId: string) {
+      await apiClient.delete(`/plays/${playId}`)
+      await this.playsChanged()
+    },
+
+    /** Lista, totales y contador de cada juego salen del servidor: una fecha cambiada mueve la
+     * partida de mes y una borrada corre las páginas, así que se vuelven a pedir los tres. */
+    async playsChanged() {
+      void useGamesStore().refreshInBackground()
+
+      await Promise.all([this.stats ? this.fetchStats() : null, this.loaded ? this.reload() : null])
+    },
+
+    /** La primera página otra vez, aunque haya otra petición en curso. */
+    async reload() {
+      if (this.loading) {
+        this.searchDirty = true
+        return
+      }
+
+      await this.fetchPage(1)
     },
 
     /** Aggregated over the user's entire history server-side, never

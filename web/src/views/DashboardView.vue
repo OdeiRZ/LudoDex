@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, toRefs, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useGamesStore, type UserGame } from '@/stores/games'
+import { useListFiltersStore, type CollectionFilter } from '@/stores/listFilters'
 import { useToastStore } from '@/stores/toast'
 import { useCollectionDensity } from '@/composables/useCollectionDensity'
 import { useExpansionCounts } from '@/composables/useExpansionCounts'
+import { useGameSort } from '@/composables/useGameSort'
 import {
   useCollectionScrubber,
   normalizeLetter,
@@ -17,6 +19,8 @@ import GameMeta from '@/components/GameMeta.vue'
 import GameDetailModal from '@/components/GameDetailModal.vue'
 import SkeletonGameCard from '@/components/SkeletonGameCard.vue'
 import { useFeedback } from '@/composables/useFeedback'
+import { sortGames } from '@/lib/gameSort'
+import { formatPlayDate } from '@/lib/playFormat'
 import { searchText } from '@/lib/searchText'
 
 const games = useGamesStore()
@@ -43,15 +47,10 @@ onMounted(() => {
 // the picker's filters - a real collection can run into the hundreds of
 // games (see the BGG CSV import), and finding one by scrolling stopped
 // being practical well before that.
-const search = ref('')
+const filters = useListFiltersStore()
+const { search, typeFilter, sortCriterion, sortOrder } = toRefs(filters.dashboard)
 
-type TypeFilter = 'all' | 'base' | 'expansion'
-const typeFilter = ref<TypeFilter>('all')
-
-type SortCriterion = 'name' | 'rank' | 'year'
-
-const sortCriterion = ref<SortCriterion>('name')
-const sortOrder = ref<'asc' | 'desc'>('asc')
+const { sortToggleLabel, sortToggleActionLabel, toggleSort } = useGameSort(sortCriterion, sortOrder)
 
 // BGG ranking doesn't exist for expansions - they're never ranked
 // individually on BGG - so the option is disabled while this filter is
@@ -63,90 +62,46 @@ watch(typeFilter, (value) => {
   }
 })
 
-function toggleSort() {
-  sortOrder.value = sortOrder.value === 'asc' ? 'desc' : 'asc'
+const FILTERS: Record<CollectionFilter, (entry: UserGame) => boolean> = {
+  all: () => true,
+  base: ({ game }) => game.base_game_id === null,
+  expansion: ({ game }) => game.base_game_id !== null,
+  owned: ({ status }) => status === 'owned',
+  wishlist: ({ status }) => status === 'wishlist',
+  // Sin expansiones: sus partidas se suelen apuntar en el juego base.
+  unplayed: (entry) =>
+    entry.status === 'owned' && entry.game.base_game_id === null && !entry.plays_count,
 }
-
-// The visible label always shows the *current* order; the aria-label/
-// title describe what clicking will change it to instead (the same
-// convention the old hardcoded "A → Z"/"Z → A" button already followed).
-const sortToggleLabel = computed(() => {
-  if (sortCriterion.value === 'rank') {
-    return sortOrder.value === 'asc' ? '1 → N' : 'N → 1'
-  }
-
-  if (sortCriterion.value === 'year') {
-    return sortOrder.value === 'asc' ? '▲' : '▼'
-  }
-
-  return sortOrder.value === 'asc' ? 'A → Z' : 'Z → A'
-})
-
-const sortToggleActionLabel = computed(() => {
-  if (sortCriterion.value === 'rank') {
-    return sortOrder.value === 'asc' ? t('dashboard.sortRankDesc') : t('dashboard.sortRankAsc')
-  }
-
-  if (sortCriterion.value === 'year') {
-    return sortOrder.value === 'asc' ? t('dashboard.sortYearDesc') : t('dashboard.sortYearAsc')
-  }
-
-  return sortOrder.value === 'asc' ? t('dashboard.sortDesc') : t('dashboard.sortAsc')
-})
 
 const filtered = computed(() => {
   const query = searchText(search.value)
+  const matches = FILTERS[typeFilter.value]
 
-  const base = games.collection.filter((entry) => {
-    if (query !== '' && !searchText(entry.game.name).includes(query)) return false
-    if (typeFilter.value === 'base' && entry.game.base_game_id !== null) return false
-    if (typeFilter.value === 'expansion' && entry.game.base_game_id === null) return false
-
-    return true
-  })
-
-  if (sortCriterion.value === 'rank') {
-    return base.sort((a, b) => {
-      const rankA = a.game.bgg_rank
-      const rankB = b.game.bgg_rank
-
-      // Games without a BGG rank (never linked, or too few votes on BGG
-      // to place them) have no meaningful position - they always sink to
-      // the bottom of the list regardless of sort direction, rather than
-      // being treated as rank 0 (which would put them first) or Infinity
-      // (which would flip to first on "worst first").
-      if (rankA === null && rankB === null) return 0
-      if (rankA === null) return 1
-      if (rankB === null) return -1
-
-      const cmp = rankA - rankB
-      return sortOrder.value === 'asc' ? cmp : -cmp
-    })
-  }
-
-  if (sortCriterion.value === 'year') {
-    return base.sort((a, b) => {
-      const yearA = a.game.year_published
-      const yearB = b.game.year_published
-
-      // Same reasoning as the rank sort above: a game with no known
-      // publication year (never linked to BGG, or missing that field) has
-      // no meaningful position on a timeline, so it always sinks to the
-      // bottom regardless of direction.
-      if (yearA === null && yearB === null) return 0
-      if (yearA === null) return 1
-      if (yearB === null) return -1
-
-      const cmp = yearA - yearB
-      return sortOrder.value === 'asc' ? cmp : -cmp
-    })
-  }
-
-  return base.sort((a, b) => {
-    const cmp = a.game.name.localeCompare(b.game.name)
-    return sortOrder.value === 'asc' ? cmp : -cmp
-  })
+  return sortGames(
+    games.collection.filter(
+      (entry) => matches(entry) && (query === '' || searchText(entry.game.name).includes(query)),
+    ),
+    sortCriterion.value,
+    sortOrder.value,
+  )
 })
+
+function clearFilters() {
+  feedback.tap()
+  search.value = ''
+  typeFilter.value = 'all'
+}
+
+// Ordenando por partidas, cada tarjeta enseña el dato por el que está donde está.
+function playsBadge(entry: UserGame): string | null {
+  if (sortCriterion.value === 'plays') {
+    return t('plays.monthCount', { count: entry.plays_count ?? 0 })
+  }
+  if (sortCriterion.value === 'lastPlayed') {
+    return entry.last_played_at ? formatPlayDate(entry.last_played_at) : t('gameDetail.unplayed')
+  }
+  return null
+}
 
 // Only meaningful while "Todos" is selected - switching typeFilter to
 // "Juegos base"/"Expansiones" already turns the header count itself into
@@ -320,10 +275,11 @@ async function onClearCollection() {
         <span v-if="games.loaded" class="count">
           <template v-if="typeFilter === 'all' && expansionsInFiltered > 0">
             {{
-              $t('common.baseAndExpansionsCount', {
-                base: baseGamesInFiltered,
-                expansions: expansionsInFiltered,
-              })
+              $t(
+                'common.baseAndExpansionsCount',
+                { base: baseGamesInFiltered, expansions: expansionsInFiltered },
+                expansionsInFiltered,
+              )
             }}
           </template>
           <template v-else-if="typeFilter === 'expansion'">
@@ -351,8 +307,15 @@ async function onClearCollection() {
               class="type-filter"
             >
               <option value="all">{{ $t('dashboard.typeAll') }}</option>
-              <option value="base">{{ $t('dashboard.typeBase') }}</option>
-              <option value="expansion">{{ $t('dashboard.typeExpansion') }}</option>
+              <optgroup :label="$t('dashboard.typeGroup')">
+                <option value="base">{{ $t('dashboard.typeBase') }}</option>
+                <option value="expansion">{{ $t('dashboard.typeExpansion') }}</option>
+              </optgroup>
+              <optgroup :label="$t('dashboard.statusGroup')">
+                <option value="owned">{{ $t('dashboard.owned') }}</option>
+                <option value="wishlist">{{ $t('dashboard.wishlist') }}</option>
+                <option value="unplayed">{{ $t('dashboard.statusUnplayed') }}</option>
+              </optgroup>
             </select>
           </div>
           <div class="sort-group">
@@ -372,6 +335,8 @@ async function onClearCollection() {
                   {{ $t('dashboard.sortByRank') }}
                 </option>
                 <option value="year">{{ $t('dashboard.sortByYear') }}</option>
+                <option value="plays">{{ $t('dashboard.sortByPlays') }}</option>
+                <option value="lastPlayed">{{ $t('dashboard.sortByLastPlayed') }}</option>
               </select>
               <button
                 type="button"
@@ -515,8 +480,16 @@ async function onClearCollection() {
     </p>
 
     <template v-else-if="games.loaded">
-      <div v-if="clearConfirmOpen" class="clear-confirm card" role="alertdialog">
-        <p>{{ $t('dashboard.clearConfirmWarning', { count: clearConfirmCount }) }}</p>
+      <div
+        v-if="clearConfirmOpen"
+        class="clear-confirm card"
+        role="alertdialog"
+        :aria-label="$t('dashboard.clearLibrary')"
+        aria-describedby="clear-confirm-warning"
+      >
+        <p id="clear-confirm-warning">
+          {{ $t('dashboard.clearConfirmWarning', { count: clearConfirmCount }) }}
+        </p>
         <label for="clear-confirm-input">{{
           $t('dashboard.clearConfirmInstructions', { count: clearConfirmCount })
         }}</label>
@@ -529,7 +502,7 @@ async function onClearCollection() {
             autocomplete="off"
           />
           <button type="button" class="btn" :disabled="clearing" @click="closeClearConfirm">
-            {{ $t('dashboard.cancel') }}
+            {{ $t('common.cancel') }}
           </button>
           <button
             v-press
@@ -543,9 +516,12 @@ async function onClearCollection() {
         </div>
       </div>
 
-      <p v-if="filtered.length === 0" class="empty-state">
-        {{ $t('dashboard.noMatches') }}
-      </p>
+      <div v-if="filtered.length === 0" class="empty-state">
+        <p role="status">{{ $t('dashboard.noMatches') }}</p>
+        <button type="button" class="btn clear-filters" @click="clearFilters">
+          {{ $t('dashboard.clearFilters') }}
+        </button>
+      </div>
     </template>
 
     <TransitionGroup
@@ -575,7 +551,9 @@ async function onClearCollection() {
             <button
               type="button"
               class="details-icon-button"
-              :aria-label="$t('picker.viewDetails')"
+              :aria-label="
+                $t('common.actionFor', { action: $t('picker.viewDetails'), name: entry.game.name })
+              "
               :title="$t('picker.viewDetails')"
               @click="detailEntry = entry"
             >
@@ -648,6 +626,7 @@ async function onClearCollection() {
             >
               {{ $t('dashboard.expansionOf', { name: entry.game.base_game_name }) }}
             </span>
+            <span v-if="playsBadge(entry)" class="badge badge-rank">{{ playsBadge(entry) }}</span>
           </div>
           <GameMeta
             :year="entry.game.year_published"
@@ -660,6 +639,9 @@ async function onClearCollection() {
             <RouterLink
               :to="{ name: 'edit-game', params: { id: entry.id }, query: { from: 'dashboard' } }"
               class="btn"
+              :aria-label="
+                $t('common.actionFor', { action: $t('dashboard.edit'), name: entry.game.name })
+              "
               @click="feedback.nav()"
             >
               {{ $t('dashboard.edit') }}
@@ -668,6 +650,16 @@ async function onClearCollection() {
               type="button"
               class="btn btn-danger"
               :class="{ 'btn-danger-confirm': confirmingDeleteId === entry.id }"
+              :aria-label="
+                $t('common.actionFor', {
+                  action: $t(
+                    confirmingDeleteId === entry.id
+                      ? 'dashboard.removeConfirm'
+                      : 'dashboard.remove',
+                  ),
+                  name: entry.game.name,
+                })
+              "
               @click="onDeleteClick(entry.id)"
             >
               {{
@@ -762,6 +754,10 @@ without literally moving markup between them. */
   row-gap: var(--space-4);
   align-items: center;
   margin-bottom: var(--space-4);
+}
+
+.clear-filters {
+  margin-top: var(--space-3);
 }
 
 .title-row {

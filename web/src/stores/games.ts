@@ -35,6 +35,9 @@ export interface Game {
 export interface UserGame {
   id: string
   status: 'owned' | 'wishlist'
+  /** Partidas del juego, con las de sus expansiones. No viene en los juegos de un amigo. */
+  plays_count?: number
+  last_played_at?: string | null
   game: Game
 }
 
@@ -107,6 +110,14 @@ export interface BggGameLookup {
   is_cooperative: boolean
   is_competitive: boolean
   has_campaign: boolean
+}
+
+/** Un resultado de buscar en BGG por nombre. */
+export interface BggSearchResult {
+  bgg_id: number
+  name: string
+  year_published: number | null
+  is_expansion: boolean
 }
 
 interface GamesState {
@@ -201,6 +212,26 @@ export const useGamesStore = defineStore('games', {
       }
     },
 
+    /** Las partidas han cambiado (apuntada, borrada o importada) y con ellas los totales de cada
+     * juego: se vuelve a pedir la colección por detrás, sin quitar de la pantalla la que se ve. */
+    async refreshInBackground() {
+      collectionChanged()
+      // Cargándose ahora mismo: fetchAll() ve el cambio y la vuelve a pedir ella.
+      if (!this.loaded || this.loading) return
+
+      try {
+        let response
+        let before
+        do {
+          before = changes
+          response = await apiClient.get('/games')
+        } while (before !== changes)
+        this.collection = response.data.data
+      } catch {
+        // Se quedan los totales de antes; la próxima carga los trae.
+      }
+    },
+
     /** La sinopsis (y su traducción, si existe) de un juego. Pide al API solo la
      * primera vez por sesión; el modal de detalle es el único que la muestra. */
     async fetchDescription(gameId: string): Promise<GameDescription> {
@@ -264,6 +295,12 @@ export const useGamesStore = defineStore('games', {
 
     async lookupBggGame(bggId: number): Promise<BggGameLookup> {
       const { data } = await apiClient.get(`/bgg-lookup/games/${bggId}`)
+      return data.data
+    },
+
+    /** Juegos de BGG cuyo nombre contiene lo escrito. `signal` cancela la búsqueda anterior. */
+    async searchBggGames(query: string, signal?: AbortSignal): Promise<BggSearchResult[]> {
+      const { data } = await apiClient.get('/bgg-lookup/search', { params: { query }, signal })
       return data.data
     },
 

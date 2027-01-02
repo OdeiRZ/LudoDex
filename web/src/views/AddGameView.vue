@@ -6,6 +6,7 @@ import { isAxiosError } from 'axios'
 import { useGamesStore } from '@/stores/games'
 import { useToastStore } from '@/stores/toast'
 import { useFeedback } from '@/composables/useFeedback'
+import { connectionErrorMessage } from '@/lib/errors'
 import GameForm, { type GameFormData } from '@/components/GameForm.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import { useSlowRequestHint } from '@/composables/useSlowRequestHint'
@@ -84,7 +85,9 @@ async function onSubmit() {
       const fieldErrors: Record<string, string[]> = err.response.data.errors
       errors.value = { general: Object.values(fieldErrors).flat() }
     } else {
-      errors.value = { general: [t('common.genericGameSaveError')] }
+      errors.value = {
+        general: [connectionErrorMessage(err) ?? t('common.genericGameSaveError')],
+      }
     }
   } finally {
     submitting.value = false

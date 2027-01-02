@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { isAxiosError } from 'axios'
 import { useGamesStore } from '@/stores/games'
 import { useToastStore } from '@/stores/toast'
+import { connectionErrorMessage } from '@/lib/errors'
 import GameForm, { type GameFormData } from '@/components/GameForm.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import { useSlowRequestHint } from '@/composables/useSlowRequestHint'
@@ -170,7 +171,9 @@ async function onSubmit() {
       // on "was this field present in the payload".
       errors.value = { general: [t('common.sharedGameSaveError')] }
     } else {
-      errors.value = { general: [t('common.genericGameSaveError')] }
+      errors.value = {
+        general: [connectionErrorMessage(err) ?? t('common.genericGameSaveError')],
+      }
     }
   } finally {
     submitting.value = false
@@ -185,8 +188,8 @@ async function onDelete() {
     await games.deleteGame(props.id)
     toast.show(t('dashboard.toastRemoved'))
     goBack()
-  } catch {
-    errors.value = { general: [t('editGame.deleteError')] }
+  } catch (err) {
+    errors.value = { general: [connectionErrorMessage(err) ?? t('editGame.deleteError')] }
     confirmingDelete.value = false
   } finally {
     deleting.value = false

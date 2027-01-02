@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { usePlaysStore, type Play } from '@/stores/plays'
+import { usePlaysStore, type Play, type PlaysStats } from '@/stores/plays'
+import { useGamesStore } from '@/stores/games'
 import { apiClient, LONG_REQUEST_TIMEOUT_MS } from '@/lib/api'
 
 vi.mock('@/lib/api', async (importOriginal) => {
@@ -35,6 +36,45 @@ describe('usePlaysStore', () => {
     setActivePinia(createPinia())
     vi.mocked(apiClient.get).mockReset()
     vi.mocked(apiClient.post).mockReset()
+  })
+
+  describe('manual plays', () => {
+    const payload = { played_at: '2026-12-30', quantity: 2, duration_minutes: null }
+
+    function respond() {
+      vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
+        if (url === '/plays') {
+          return { data: { data: [makePlay()], meta: { current_page: 1, last_page: 1 } } }
+        }
+        return { data: { data: { total_plays: 5 } } }
+      })
+    }
+
+    it('refreshes the list, the totals and the count of each game after logging one', async () => {
+      respond()
+      vi.mocked(apiClient.post).mockResolvedValue({ data: {} })
+      const store = usePlaysStore()
+      store.loaded = true
+      store.stats = { total_plays: 4 } as PlaysStats
+      const refresh = vi.spyOn(useGamesStore(), 'refreshInBackground').mockResolvedValue()
+
+      await store.createPlay('game-1', payload)
+
+      expect(apiClient.post).toHaveBeenCalledWith('/plays', { game_id: 'game-1', ...payload })
+      expect(store.entries).toHaveLength(1)
+      expect(store.stats?.total_plays).toBe(5)
+      expect(refresh).toHaveBeenCalledOnce()
+    })
+
+    it('asks for nothing that was never on screen', async () => {
+      vi.mocked(apiClient.delete).mockResolvedValue({ data: {} })
+      const store = usePlaysStore()
+
+      await store.deletePlay('play-1')
+
+      expect(apiClient.delete).toHaveBeenCalledWith('/plays/play-1')
+      expect(apiClient.get).not.toHaveBeenCalled()
+    })
   })
 
   it('replaces entries on page 1, marking itself loaded', async () => {

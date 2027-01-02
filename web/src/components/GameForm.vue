@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import BggSearch from '@/components/BggSearch.vue'
 import TagInput from '@/components/TagInput.vue'
 import { useGamesStore } from '@/stores/games'
 import { getLocale } from '@/i18n'
@@ -93,6 +94,11 @@ const modeChoice = computed<ModeChoice>({
   },
 })
 
+function onPickBgg(bggId: number) {
+  form.value.bgg_id = bggId
+  void onLookupBgg()
+}
+
 async function onLookupBgg() {
   if (!form.value.bgg_id) {
     return
@@ -150,6 +156,7 @@ async function onLookupBgg() {
   <div class="form card">
     <fieldset class="bgg-lookup">
       <legend>{{ $t('gameForm.bggImportLegend') }}</legend>
+      <BggSearch :disabled="bggLookupLoading" @pick="onPickBgg" />
       <div class="bgg-lookup-row">
         <input
           v-model.number="form.bgg_id"

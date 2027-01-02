@@ -1,3 +1,4 @@
+import { getLocale } from '@/i18n'
 import type { Play } from '@/stores/plays'
 
 type Translate = (key: string, named: Record<string, unknown>) => string
@@ -20,9 +21,21 @@ export function playDate(playedAt: string): Date {
   return new Date(year, month - 1, day)
 }
 
-export interface PlayMonthGroup {
+/** "3 de agosto de 2026", en el idioma de la app. */
+export function formatPlayDate(playedAt: string): string {
+  return playDate(playedAt).toLocaleDateString(getLocale(), {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
+}
+
+/** Lo que la agrupación por meses necesita de una partida, propia o de un amigo. */
+type GroupablePlay = Pick<Play, 'played_at' | 'quantity' | 'duration_minutes'>
+
+export interface PlayMonthGroup<T extends GroupablePlay = Play> {
   key: string
-  plays: Play[]
+  plays: T[]
   /** Partidas del mes contando las repeticiones (×N), como el resumen. */
   count: number
   /** Minutos de las partidas con duración conocida, también por repetición. */
@@ -36,8 +49,11 @@ export interface PlayMonthGroup {
 
 // La lista ya viene ordenada de más reciente a más antigua; se agrupa por
 // mes sin reordenar.
-export function groupPlaysByMonth(plays: Play[], hasMorePages: boolean): PlayMonthGroup[] {
-  const groups: PlayMonthGroup[] = []
+export function groupPlaysByMonth<T extends GroupablePlay>(
+  plays: T[],
+  hasMorePages: boolean,
+): PlayMonthGroup<T>[] {
+  const groups: PlayMonthGroup<T>[] = []
   for (const play of plays) {
     const key = play.played_at.slice(0, 7)
     let group = groups.at(-1)
