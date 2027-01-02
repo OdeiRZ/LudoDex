@@ -10,7 +10,7 @@ jobs:
   # Producción es PostgreSQL (Neon) pero los tests de `backend` corren en SQLite en memoria:
   # los rangos de columna y el SQL propio solo fallan en PostgreSQL (un `avgweight` de 12 en
   # el CSV tumbaba la importación y los tests no lo veían). Este trabajo pasa toda la suite
-  # contra un PostgreSQL real. Informativo: NO bloquea el despliegue.
+  # contra un PostgreSQL real. Bloquea el despliegue: es la base de datos de producción.
   backend-postgres:
     name: Backend on PostgreSQL
     runs-on: ubuntu-latest
@@ -258,7 +258,7 @@ jobs:
 
   deploy:
     name: Trigger Render deploy
-    needs: [backend, frontend, e2e, attribution-guard]
+    needs: [backend, backend-postgres, frontend, e2e, attribution-guard]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:

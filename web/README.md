@@ -182,7 +182,9 @@ sin las claves de BGG ni de DeepL: ninguna prueba llama a servicios externos.
   comparten `DashboardView.vue` y `PickerView.vue`; ver su propia sección
   más abajo.
 - `src/views/ImportBggView.vue` — importación desde BGG con tres pestañas:
-  por usuario (*polling* cada 3s contra el estado de la importación), desde
+  por usuario (*polling* cada 3s contra el estado de la importación; vive en
+  `src/stores/bggImport.ts`, así que sigue en cualquier pantalla y `App.vue` lo
+  retoma al abrir la app y avisa al terminar), desde
   el CSV que exporta la propia colección de BGG, o el historial de partidas
   (las dos últimas son síncronas, sin *polling*). Los nombres de pestaña
   ("Por usuario"/"Desde CSV"/"Partidas") mezclan a propósito método y tipo

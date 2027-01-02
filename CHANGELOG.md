@@ -7,6 +7,28 @@ proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Segunda revisión de enero de 2027
+
+- **"Reimportar todo el historial" ya no puede borrar partidas buenas.** Si BGG devolvía una
+  página vacía o cortada a mitad, se tomaba por la última y se borraban todas las de detrás (en
+  la prueba, 150 de 250). Ahora solo se quita algo si han llegado tantas partidas como anuncia
+  BGG; si no, se sigue con las demás páginas y se avisa de que el historial no vino completo.
+- **Una segunda cuenta de BGG trae su historial entero**, no solo su última semana.
+- **Los juegos añadidos con "Rellenar desde BGG" tienen modo** (cooperativo, competitivo,
+  campaña), sacado de sus etiquetas: antes se guardaban sin ninguno y no salían al filtrar. Lo
+  que se marque a mano se respeta.
+- **La importación de la colección sigue en cualquier pantalla** y avisa al terminar; antes se
+  quedaba parada al salir de Importar. Opción nueva para quitar los juegos que ya no estén en BGG.
+- **Los buscadores no distinguen acentos**: "senor" encuentra "El Señor de los Anillos".
+- **El perfil no se puede guardar en blanco.** Si la cuenta no cargaba, guardar borraba el usuario
+  de BGG y las opciones de privacidad; ahora ofrece reintentar.
+- **"Olvidé mi contraseña" responde igual aunque falle el correo.** Daba 500 solo si la cuenta
+  existía, lo que revelaba qué correos están registrados.
+- Un CSV guardado con Excel (con BOM) se importa; "Cargar más" partidas ya no esconde la lista si
+  falla; guardar un juego abierto desde un enlace vuelve a la colección; los errores del perfil y
+  de la ficha dicen si es la conexión; las partidas con fecha inválida no se cuentan como importadas.
+- **CI**: las pruebas en PostgreSQL bloquean el despliegue.
+
 ### Revisión de enero de 2027
 
 - **Las colecciones muy grandes ya se importan.** PostgreSQL admite 65.535 valores por

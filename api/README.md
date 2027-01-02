@@ -457,7 +457,7 @@ ya sabe mostrar el texto original en inglés en ese caso.
 
 | Método | Ruta                        | Auth | Descripción                              |
 |--------|-----------------------------|------|-------------------------------------------|
-| POST   | `/api/bgg-imports`          | Sí   | Inicia una importación desde BGG (limitado a 6/minuto) |
+| POST   | `/api/bgg-imports`          | Sí   | Inicia una importación desde BGG (limitado a 6/minuto). Con `remove_missing: true` quita además de la colección los juegos que ya no estén en la de BGG (`removed_count`); los añadidos a mano sin `bgg_id` se quedan |
 | GET    | `/api/bgg-imports/{id}`     | Sí   | Consulta el estado; si sigue `pending`, reintenta contra BGG en la propia petición (limitado a 30/minuto) |
 
 Sin *worker* en segundo plano (ver README raíz): la exportación de
@@ -529,7 +529,8 @@ de un único juego, para no repetir en un array de una sola entrada lo que
 `count` ya dice. `POST /api/bgg-plays-imports` es incremental a partir del segundo
 import: solo pide a BGG las partidas desde
 la última ya guardada (con una semana de margen de solapamiento), en vez de
-repetir el historial completo cada vez. Esto deja un punto ciego real: una
+repetir el historial completo cada vez. La última es la de **esa** cuenta de BGG:
+importar una segunda trae su historial entero. Esto deja un punto ciego real: una
 partida que alguien rellena en BGG con fecha antigua (un backfill de una
 jugada de hace meses) cae fuera de esa ventana pase lo que pase — ni
 reimportando cien veces ni esperando aparece, porque el filtro de fecha la
@@ -544,7 +545,10 @@ BGG** (`removed_count` en la respuesta), porque es la única que ve el historial
 entero. Cada partida guarda de qué cuenta de BGG vino (`plays.bgg_username`) y solo
 se quitan las de la cuenta importada; las anteriores a esa columna, solo si la
 cuenta es la del perfil y no hay partidas de ninguna otra. No se borra nada si BGG
-no devuelve ninguna partida o si el historial pasa del tope de 500 páginas.
+no devuelve ninguna partida, si el historial pasa del tope de 500 páginas o si han
+llegado menos partidas distintas que las que anuncia el propio BGG (`total`): a veces
+devuelve una página vacía o cortada a mitad, y tomarla por la última borraba todas las
+que venían detrás. La respuesta lo dice con `complete: false`.
 
 `BggClient::fetchPlays()` pagina contra `/plays` (100 partidas por página) y
 BGG limita la velocidad de peticiones consecutivas — reproducido
