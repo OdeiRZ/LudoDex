@@ -74,28 +74,36 @@ class Game extends Model
 
     /**
      * Juegos cuyo nombre contiene $texto sin distinguir mayúsculas ni acentos, como los buscadores
-     * de la web ("senor" encuentra "El Señor de los Anillos"). lower() en ambos lados: `like`
-     * distingue mayúsculas en PostgreSQL (producción) pero no en SQLite (pruebas y local). Con
-     * replace() y no con la extensión unaccent, que SQLite no tiene.
+     * de la web ("senor" encuentra "El Señor de los Anillos"). Con translate() en PostgreSQL
+     * (producción), sin depender de la extensión unaccent. SQLite (pruebas y local) no lo tiene,
+     * y encadenar un replace() por letra desborda su analizador: se le presta la función de PHP.
      *
      * @param  Builder<Game>  $query
      * @return Builder<Game>
      */
     public function scopeNameContains(Builder $query, string $texto): Builder
     {
-        $columna = 'name';
+        $conexion = $query->getModel()->getConnection();
 
-        foreach (self::SIN_ACENTO as $acentuada => $letra) {
-            // También la mayúscula: el lower() de SQLite solo entiende ASCII.
-            $columna = "replace(replace({$columna}, '{$acentuada}', '{$letra}'), '".mb_strtoupper($acentuada)."', '{$letra}')";
+        if ($conexion->getDriverName() === 'sqlite') {
+            $conexion->getPdo()->sqliteCreateFunction('sin_acentos', self::sinAcentos(...), 1);
+            $columna = 'sin_acentos(name)';
+        } else {
+            // También las mayúsculas acentuadas: según el idioma de la base, lower() las deja igual.
+            $con = implode('', array_keys(self::SIN_ACENTO));
+            $sin = implode('', self::SIN_ACENTO);
+            $columna = "lower(translate(name, '{$con}".mb_strtoupper($con)."', '{$sin}{$sin}'))";
         }
 
-        $buscado = strtr(mb_strtolower($texto), self::SIN_ACENTO);
-
         return $query->whereRaw(
-            "lower({$columna}) like ? escape '\\'",
-            ['%'.addcslashes($buscado, '%_\\').'%'],
+            "{$columna} like ? escape '\\'",
+            ['%'.addcslashes(self::sinAcentos($texto), '%_\\').'%'],
         );
+    }
+
+    private static function sinAcentos(string $texto): string
+    {
+        return strtr(mb_strtolower($texto), self::SIN_ACENTO);
     }
 
     public function mechanics(): BelongsToMany
