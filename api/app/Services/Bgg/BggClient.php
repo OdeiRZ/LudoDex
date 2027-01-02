@@ -142,7 +142,7 @@ class BggClient
      * back than that would need a full reimport to pick up, same
      * trade-off as any other incremental sync.
      *
-     * @return array{status: 'ready'|'error', message?: string, transient?: bool, plays?: list<array{bgg_play_id: int, bgg_id: int, name: string, played_at: string, quantity: int, duration_minutes: ?int}>}
+     * @return array{status: 'ready'|'error', message?: string, transient?: bool, plays?: list<array{bgg_play_id: int, bgg_id: int, name: string, played_at: string, quantity: int, duration_minutes: ?int}>, complete?: bool}
      */
     public function fetchPlays(string $username, ?string $minDate = null): array
     {

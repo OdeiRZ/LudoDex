@@ -89,7 +89,7 @@ class BggPlaysImportService
 
             $this->upsertPlays($plays, $gameIdsByBggId, $user, $cuenta);
 
-            if ($full && $result['complete']) {
+            if ($full && ($result['complete'] ?? false)) {
                 $eliminadas = $this->removePlaysGoneFromBgg($plays, $user, $cuenta);
             }
         });
