@@ -44,7 +44,7 @@ describe('TagInput', () => {
     const wrapper = mountTagInput([], ['Dados', 'Cartas', 'Faroleo'])
     await wrapper.find('input').trigger('focus')
 
-    const options = wrapper.findAll('.suggestions button').map((btn) => btn.text())
+    const options = wrapper.findAll('.suggestions li').map((option) => option.text())
     expect(options).toEqual(['Dados', 'Cartas', 'Faroleo'])
   })
 
@@ -54,7 +54,7 @@ describe('TagInput', () => {
     await input.trigger('focus')
     await input.setValue('ca')
 
-    const options = wrapper.findAll('.suggestions button').map((btn) => btn.text())
+    const options = wrapper.findAll('.suggestions li').map((option) => option.text())
     expect(options).toEqual(['Cartas'])
   })
 
@@ -62,7 +62,7 @@ describe('TagInput', () => {
     const wrapper = mountTagInput(['Dados'], ['Dados', 'Cartas'])
     await wrapper.find('input').trigger('focus')
 
-    const options = wrapper.findAll('.suggestions button').map((btn) => btn.text())
+    const options = wrapper.findAll('.suggestions li').map((option) => option.text())
     expect(options).toEqual(['Cartas'])
   })
 
@@ -70,7 +70,7 @@ describe('TagInput', () => {
     const wrapper = mountTagInput(['Dados'], ['Dados', 'Cartas'])
     await wrapper.find('input').trigger('focus')
 
-    await wrapper.find('.suggestions button').trigger('mousedown')
+    await wrapper.find('.suggestions li').trigger('mousedown')
 
     expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([['Dados', 'Cartas']])
     expect((wrapper.find('input').element as HTMLInputElement).value).toBe('')
@@ -116,15 +116,51 @@ describe('TagInput', () => {
     expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([['Faroleo']])
   })
 
-  it('keeps suggestion buttons out of tab order, so Tab does not focus a button the closing dropdown then removes', async () => {
+  it('walks the suggestions with the arrow keys and adds the marked one with Enter', async () => {
     const wrapper = mountTagInput([], ['Dados', 'Cartas'])
-    await wrapper.find('input').trigger('focus')
+    const input = wrapper.find('input')
+    await input.trigger('focus')
+    expect(input.attributes('aria-controls')).toBe(
+      wrapper.find('[role="listbox"]').attributes('id'),
+    )
+    expect(input.attributes('aria-activedescendant')).toBeUndefined()
 
-    const buttons = wrapper.findAll('.suggestions button')
-    expect(buttons.length).toBeGreaterThan(0)
-    buttons.forEach((button) => {
-      expect(button.attributes('tabindex')).toBe('-1')
-    })
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    const marked = wrapper.find('[aria-selected="true"]')
+    expect(marked.text()).toBe('Cartas')
+    expect(input.attributes('aria-activedescendant')).toBe(marked.attributes('id'))
+
+    // Pasada la última vuelve al campo, y de ahí a la primera; hacia arriba, al revés.
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    expect(wrapper.find('[aria-selected="true"]').exists()).toBe(false)
+    await input.trigger('keydown', { key: 'ArrowUp' })
+    await input.trigger('keydown', { key: 'Enter' })
+
+    expect(wrapper.emitted('update:modelValue')).toEqual([[['Cartas']]])
+    expect(wrapper.find('[role="listbox"]').exists()).toBe(false)
+  })
+
+  it('forgets the marked suggestion when the text changes, so Enter adds what was typed', async () => {
+    const wrapper = mountTagInput([], ['Dados', 'Cartas'])
+    const input = wrapper.find('input')
+    await input.trigger('focus')
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    await input.setValue('da')
+    await input.trigger('keydown', { key: 'Enter' })
+
+    expect(wrapper.emitted('update:modelValue')).toEqual([[['da']]])
+  })
+
+  it('opens the closed list again with the arrow keys', async () => {
+    const wrapper = mountTagInput([], ['Dados'])
+    const input = wrapper.find('input')
+    await input.trigger('focus')
+    await input.trigger('keydown', { key: 'Escape' })
+    expect(wrapper.find('[role="listbox"]').exists()).toBe(false)
+
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    expect(wrapper.find('[role="listbox"]').exists()).toBe(true)
   })
 
   it('removes a tag when its remove button is clicked', async () => {
@@ -150,9 +186,9 @@ describe('TagInput', () => {
       const wrapper = mountTagInput([], ['Card Game'], translate)
       await wrapper.find('input').trigger('focus')
 
-      expect(wrapper.find('.suggestions button').text()).toBe('Juego de cartas')
+      expect(wrapper.find('.suggestions li').text()).toBe('Juego de cartas')
 
-      await wrapper.find('.suggestions button').trigger('mousedown')
+      await wrapper.find('.suggestions li').trigger('mousedown')
 
       expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([['Card Game']])
     })
@@ -163,7 +199,7 @@ describe('TagInput', () => {
       await input.trigger('focus')
       await input.setValue('cartas')
 
-      const options = wrapper.findAll('.suggestions button').map((btn) => btn.text())
+      const options = wrapper.findAll('.suggestions li').map((option) => option.text())
       expect(options).toEqual(['Juego de cartas'])
     })
   })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getLocale } from '@/i18n'
 import { useToastStore } from '@/stores/toast'
@@ -58,9 +58,30 @@ async function onCopy() {
   }
 }
 
+// El menú de compartir del móvil (WhatsApp, Telegram...). Donde no lo hay, queda "Copiar".
+const canSend = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
+
+async function onSend() {
+  try {
+    await navigator.share({ title: t('share.title'), url: url.value })
+  } catch (err) {
+    // Cerrar el menú sin elegir nada también rechaza la promesa: no es un fallo.
+    if (!(err instanceof DOMException && err.name === 'AbortError')) {
+      toast.show(t('share.copyFailed'), 'error')
+    }
+  }
+}
+
+let confirmingStopTimeout: ReturnType<typeof setTimeout> | undefined
+onUnmounted(() => clearTimeout(confirmingStopTimeout))
+
 function onStop() {
+  clearTimeout(confirmingStopTimeout)
   if (!confirmingStop.value) {
     confirmingStop.value = true
+    confirmingStopTimeout = setTimeout(() => {
+      confirmingStop.value = false
+    }, 4000)
     return
   }
   confirmingStop.value = false
@@ -77,7 +98,10 @@ onMounted(() => {
     <h2>{{ $t('share.title') }}</h2>
     <p class="hint">{{ $t('share.hint') }}</p>
 
-    <p v-if="store.error" class="error" role="alert">{{ $t('share.error') }}</p>
+    <template v-if="store.error">
+      <p class="error" role="alert">{{ $t('share.loadError') }}</p>
+      <button type="button" class="btn" @click="store.fetch()">{{ $t('common.retry') }}</button>
+    </template>
 
     <template v-else-if="store.loaded">
       <!-- Sin enlace: elegir la caducidad y crearlo. -->
@@ -114,6 +138,14 @@ onMounted(() => {
             @click="onCopy"
           >
             {{ $t('share.copy') }}
+          </button>
+          <button
+            v-if="canSend && url && !store.link.expired"
+            type="button"
+            class="btn send"
+            @click="onSend"
+          >
+            {{ $t('share.send') }}
           </button>
         </div>
 
@@ -174,7 +206,9 @@ onMounted(() => {
 /* El enlace y "Copiar": lo principal de la tarjeta. */
 .url-row {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr;
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
   gap: var(--space-2);
 }
 
@@ -222,9 +256,11 @@ onMounted(() => {
   .url-row,
   .renew {
     grid-template-columns: 1fr;
+    grid-auto-flow: row;
   }
 
   .copy,
+  .send,
   .renew .btn {
     width: 100%;
   }

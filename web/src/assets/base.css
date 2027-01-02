@@ -257,6 +257,12 @@ textarea {
   width: 100%;
 }
 
+/* El título al que App.vue lleva el foco al cambiar de página: no es un control. */
+h1[tabindex='-1']:focus,
+main[tabindex='-1']:focus {
+  outline: none;
+}
+
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,

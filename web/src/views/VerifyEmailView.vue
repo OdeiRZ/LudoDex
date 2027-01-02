@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
+import { usePageTitle } from '@/composables/usePageTitle'
 
 const route = useRoute()
 
@@ -7,6 +9,9 @@ const route = useRoute()
 // verification email points at lands here either way (valid or not), so
 // this view never has to call the backend itself, just read the outcome.
 const ok = route.query.ok === '1'
+
+const { t } = useI18n()
+usePageTitle(() => t(ok ? 'auth.verifyEmail.successTitle' : 'auth.verifyEmail.failureTitle'))
 </script>
 
 <template>

@@ -293,6 +293,7 @@ export default {
     copyFailed: 'Could not copy; select it and copy it by hand.',
     stopped: 'You stopped sharing your collection.',
     error: 'The link action could not be completed.',
+    loadError: 'Could not load your link.',
   },
   publicCollection: {
     title: "{name}'s collection",

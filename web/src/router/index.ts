@@ -6,6 +6,8 @@ declare module 'vue-router' {
   interface RouteMeta {
     requiresAuth?: boolean
     guestOnly?: boolean
+    /** Clave del título de la página; App.vue lo pone en el idioma activo. */
+    titleKey?: string
   }
 }
 
@@ -31,50 +33,50 @@ const router = createRouter({
       path: '/',
       name: 'dashboard',
       component: () => import('@/views/DashboardView.vue'),
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, titleKey: 'dashboard.title' },
     },
     {
       path: '/games/new',
       name: 'add-game',
       component: () => import('@/views/AddGameView.vue'),
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, titleKey: 'addGame.title' },
     },
     {
       path: '/games/:id/edit',
       name: 'edit-game',
       component: () => import('@/views/EditGameView.vue'),
       props: true,
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, titleKey: 'editGame.title' },
     },
     {
       path: '/picker',
       name: 'picker',
       component: () => import('@/views/PickerView.vue'),
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, titleKey: 'picker.title' },
     },
     {
       path: '/plays',
       name: 'plays',
       component: () => import('@/views/PlaysView.vue'),
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, titleKey: 'plays.title' },
     },
     {
       path: '/import',
       name: 'import-bgg',
       component: () => import('@/views/ImportBggView.vue'),
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, titleKey: 'importBgg.title' },
     },
     {
       path: '/profile',
       name: 'profile',
       component: () => import('@/views/ProfileView.vue'),
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, titleKey: 'profile.title' },
     },
     {
       path: '/friends',
       name: 'friends',
       component: () => import('@/views/FriendsView.vue'),
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, titleKey: 'friends.title' },
     },
     {
       // props as a function (not just `true`) since the route param
@@ -85,25 +87,25 @@ const router = createRouter({
       name: 'friend-detail',
       component: () => import('@/views/FriendDetailView.vue'),
       props: (route) => ({ friendId: Number(route.params.friendId) }),
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, titleKey: 'friends.title' },
     },
     {
       path: '/login',
       name: 'login',
       component: () => import('@/views/LoginView.vue'),
-      meta: { guestOnly: true },
+      meta: { guestOnly: true, titleKey: 'auth.login.title' },
     },
     {
       path: '/register',
       name: 'register',
       component: () => import('@/views/RegisterView.vue'),
-      meta: { guestOnly: true },
+      meta: { guestOnly: true, titleKey: 'auth.register.title' },
     },
     {
       path: '/forgot-password',
       name: 'forgot-password',
       component: () => import('@/views/ForgotPasswordView.vue'),
-      meta: { guestOnly: true },
+      meta: { guestOnly: true, titleKey: 'auth.forgotPassword.title' },
     },
     {
       // Deliberately not guestOnly: a reset link should work even if the
@@ -112,6 +114,7 @@ const router = createRouter({
       path: '/reset-password',
       name: 'reset-password',
       component: () => import('@/views/ResetPasswordView.vue'),
+      meta: { titleKey: 'auth.resetPassword.title' },
     },
     {
       // Same reasoning as reset-password above: the verification link the
@@ -133,11 +136,13 @@ const router = createRouter({
       path: '/privacidad',
       name: 'privacy',
       component: () => import('@/views/PrivacyView.vue'),
+      meta: { titleKey: 'privacy.title' },
     },
     {
       path: '/:pathMatch(.*)*',
       name: 'not-found',
       component: () => import('@/views/NotFoundView.vue'),
+      meta: { titleKey: 'notFound.title' },
     },
   ],
 })

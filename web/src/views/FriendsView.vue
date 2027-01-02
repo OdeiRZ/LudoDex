@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useFriendsStore, type Friend } from '@/stores/friends'
 import { useToastStore } from '@/stores/toast'
 import { useFeedback } from '@/composables/useFeedback'
+import { requestErrorMessage } from '@/lib/errors'
 import UserAvatar from '@/components/UserAvatar.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 
@@ -33,6 +34,12 @@ const searchPlaceholder = computed(() =>
     : t('friends.search.bggUsernamePlaceholder'),
 )
 
+// El nombre accesible de cada botón lleva el de la persona: una lista de diez amigos tenía diez
+// "Eliminar" iguales.
+function nameAction(key: string, target: Friend): string {
+  return t('common.actionFor', { action: t(key), name: target.name })
+}
+
 async function onSearch() {
   searching.value = true
   searched.value = false
@@ -53,7 +60,7 @@ async function onSearch() {
     searchError.value =
       isAxiosError(err) && err.response?.status === 422
         ? Object.values(err.response.data.errors).flat().join(' ')
-        : t('friends.search.genericError')
+        : requestErrorMessage(err, t('friends.search.genericError'))
   } finally {
     searching.value = false
     searched.value = true
@@ -76,7 +83,7 @@ async function onSendRequest(target: Friend) {
     requestError.value =
       isAxiosError(err) && err.response?.status === 422
         ? Object.values(err.response.data.errors).flat().join(' ')
-        : t('friends.search.genericError')
+        : requestErrorMessage(err, t('friends.search.genericError'))
   } finally {
     sendingRequestFor.value = null
   }
@@ -87,8 +94,8 @@ async function onAccept(requestId: number) {
   acceptingId.value = requestId
   try {
     await friends.acceptRequest(requestId)
-  } catch {
-    toast.show(t('friends.genericError'), 'error')
+  } catch (err) {
+    toast.show(requestErrorMessage(err, t('friends.genericError')), 'error')
   } finally {
     acceptingId.value = null
   }
@@ -99,8 +106,8 @@ async function onRemove(friendshipId: number) {
   removingId.value = friendshipId
   try {
     await friends.removeRelationship(friendshipId)
-  } catch {
-    toast.show(t('friends.genericError'), 'error')
+  } catch (err) {
+    toast.show(requestErrorMessage(err, t('friends.genericError')), 'error')
   } finally {
     removingId.value = null
   }
@@ -136,8 +143,8 @@ async function onBlock(target: Friend) {
   blockingUserId.value = target.id
   try {
     await friends.blockUser(target)
-  } catch {
-    toast.show(t('friends.genericError'), 'error')
+  } catch (err) {
+    toast.show(requestErrorMessage(err, t('friends.genericError')), 'error')
   } finally {
     blockingUserId.value = null
   }
@@ -173,8 +180,8 @@ async function onUnblock(blockId: number) {
   unblockingId.value = blockId
   try {
     await friends.unblockUser(blockId)
-  } catch {
-    toast.show(t('friends.genericError'), 'error')
+  } catch (err) {
+    toast.show(requestErrorMessage(err, t('friends.genericError')), 'error')
   } finally {
     unblockingId.value = null
   }
@@ -195,7 +202,10 @@ async function onUnblock(blockId: number) {
         </select>
         <input
           v-model="searchForm.value"
-          type="text"
+          :type="searchForm.type === 'email' ? 'email' : 'text'"
+          autocapitalize="none"
+          autocomplete="off"
+          spellcheck="false"
           required
           :aria-label="searchPlaceholder"
           :placeholder="searchPlaceholder"
@@ -246,7 +256,7 @@ async function onUnblock(blockId: number) {
               v-press
               type="button"
               class="btn btn-primary icon-btn"
-              :aria-label="$t('friends.incoming.accept')"
+              :aria-label="nameAction('friends.incoming.accept', entry.user)"
               :title="$t('friends.incoming.accept')"
               :disabled="acceptingId === entry.id"
               @click="onAccept(entry.id)"
@@ -266,7 +276,7 @@ async function onUnblock(blockId: number) {
               v-press
               type="button"
               class="btn btn-danger icon-btn"
-              :aria-label="$t('friends.incoming.decline')"
+              :aria-label="nameAction('friends.incoming.decline', entry.user)"
               :title="$t('friends.incoming.decline')"
               :disabled="removingId === entry.id"
               @click="onRemove(entry.id)"
@@ -288,9 +298,12 @@ async function onUnblock(blockId: number) {
               class="btn btn-warning icon-btn"
               :class="{ 'btn-warning-confirm': confirmingBlockId === entry.user.id }"
               :aria-label="
-                confirmingBlockId === entry.user.id
-                  ? $t('friends.incoming.blockConfirm')
-                  : $t('friends.incoming.block')
+                nameAction(
+                  confirmingBlockId === entry.user.id
+                    ? 'friends.incoming.blockConfirm'
+                    : 'friends.incoming.block',
+                  entry.user,
+                )
               "
               :title="
                 confirmingBlockId === entry.user.id
@@ -330,6 +343,7 @@ async function onUnblock(blockId: number) {
               v-press
               type="button"
               class="btn"
+              :aria-label="nameAction('friends.outgoing.cancel', entry.user)"
               :disabled="removingId === entry.id"
               @click="onRemove(entry.id)"
             >
@@ -351,7 +365,7 @@ async function onUnblock(blockId: number) {
             <RouterLink
               :to="{ name: 'friend-detail', params: { friendId: entry.user.id } }"
               class="btn icon-btn"
-              :aria-label="$t('friends.list.viewProfile')"
+              :aria-label="nameAction('friends.list.viewProfile', entry.user)"
               @click="feedback.nav()"
               :title="$t('friends.list.viewProfile')"
             >
@@ -377,9 +391,12 @@ async function onUnblock(blockId: number) {
               class="btn btn-danger icon-btn"
               :class="{ 'btn-danger-confirm': confirmingRemoveId === entry.id }"
               :aria-label="
-                confirmingRemoveId === entry.id
-                  ? $t('friends.list.removeConfirm')
-                  : $t('friends.list.remove')
+                nameAction(
+                  confirmingRemoveId === entry.id
+                    ? 'friends.list.removeConfirm'
+                    : 'friends.list.remove',
+                  entry.user,
+                )
               "
               :title="
                 confirmingRemoveId === entry.id
@@ -420,9 +437,12 @@ async function onUnblock(blockId: number) {
               class="btn btn-warning icon-btn"
               :class="{ 'btn-warning-confirm': confirmingBlockId === entry.user.id }"
               :aria-label="
-                confirmingBlockId === entry.user.id
-                  ? $t('friends.list.blockConfirm')
-                  : $t('friends.list.block')
+                nameAction(
+                  confirmingBlockId === entry.user.id
+                    ? 'friends.list.blockConfirm'
+                    : 'friends.list.block',
+                  entry.user,
+                )
               "
               :title="
                 confirmingBlockId === entry.user.id
@@ -462,6 +482,7 @@ async function onUnblock(blockId: number) {
               v-press
               type="button"
               class="btn"
+              :aria-label="nameAction('friends.blocked.unblock', entry.user)"
               :disabled="unblockingId === entry.id"
               @click="onUnblock(entry.id)"
             >

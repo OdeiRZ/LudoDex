@@ -476,6 +476,110 @@ describe('App', () => {
     })
   })
 
+  describe('moving between pages', () => {
+    async function mountAt(path: string) {
+      setActivePinia(createPinia())
+      const auth = useAuthStore()
+      auth.token = 'a-token'
+      vi.spyOn(auth, 'fetchCurrentUser').mockResolvedValue()
+      const friends = useFriendsStore()
+      vi.spyOn(friends, 'fetchAll').mockResolvedValue()
+      vi.spyOn(friends, 'refreshIncomingRequests').mockResolvedValue()
+
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [
+          ...['dashboard', 'plays', 'friends', 'profile', 'privacy'].map((name) => ({
+            path: `/${name}`,
+            name,
+            component: { template: `<h1>${name}</h1><button>${name}</button>` },
+            meta: { titleKey: `${name}.title` },
+          })),
+          { path: '/picker', name: 'picker', component: { template: '<p>picker</p>' } },
+        ],
+      })
+      router.push(path)
+      await router.isReady()
+      const wrapper = mount(App, {
+        attachTo: document.body,
+        global: { plugins: [router, i18n] },
+      })
+      await flushPromises()
+      return { wrapper, router, friends }
+    }
+
+    it('names each page in the title, in the active language', async () => {
+      const { wrapper, router } = await mountAt('/plays')
+      expect(document.title).toBe('Tus partidas · LudoDex')
+
+      i18n.global.locale.value = 'en'
+      await wrapper.vm.$nextTick()
+      expect(document.title).toBe('Your plays · LudoDex')
+      i18n.global.locale.value = 'es'
+
+      await router.push('/picker')
+      await flushPromises()
+      expect(document.title).toBe('LudoDex')
+      wrapper.unmount()
+    })
+
+    it('moves the focus to the heading of the new page, but not on the first load', async () => {
+      const { wrapper, router } = await mountAt('/plays')
+      expect(document.activeElement).toBe(document.body)
+
+      await router.push('/friends')
+      await flushPromises()
+      expect(document.activeElement?.tagName).toBe('H1')
+      expect(document.activeElement?.textContent).toBe('friends')
+
+      // Sin título todavía (una vista que carga), el contenido.
+      await router.push('/picker')
+      await flushPromises()
+      expect(document.activeElement?.id).toBe('content')
+
+      // Solo cambia la consulta: se deja donde esté.
+      wrapper.find<HTMLButtonElement>('.logout-btn').element.focus()
+      await router.push('/picker?x=1')
+      await flushPromises()
+      expect(document.activeElement?.classList.contains('logout-btn')).toBe(true)
+      wrapper.unmount()
+    })
+
+    it('offers to skip the navigation as the first thing with the keyboard', async () => {
+      const { wrapper } = await mountAt('/plays')
+      const link = wrapper.find('a')
+      expect(link.text()).toBe('Saltar al contenido')
+
+      await link.trigger('click')
+      expect(document.activeElement?.textContent).toBe('plays')
+      wrapper.unmount()
+    })
+
+    it('closes the mobile menu with Escape and gives the focus back to its button', async () => {
+      const { wrapper } = await mountAt('/plays')
+      const button = wrapper.find('.hamburger-btn')
+      await button.trigger('click')
+      const menu = wrapper.find('.mobile-nav')
+      expect(button.attributes('aria-controls')).toBe(menu.attributes('id'))
+
+      await menu.find('a').trigger('keydown', { key: 'Escape' })
+      expect(wrapper.find('.mobile-nav').exists()).toBe(false)
+      expect(document.activeElement).toBe(button.element)
+      wrapper.unmount()
+    })
+
+    it('says how many friend requests the dot stands for', async () => {
+      const { wrapper, friends } = await mountAt('/plays')
+      friends.incomingRequests = [{ id: 1 }] as never
+      await wrapper.vm.$nextTick()
+
+      expect(wrapper.find('.primary-nav .nav-link-with-badge').text()).toContain(
+        '(1 solicitud pendiente)',
+      )
+      wrapper.unmount()
+    })
+  })
+
   it('resumes a pending BGG import on any page and says when it is done', async () => {
     setActivePinia(createPinia())
     localStorage.setItem('ludodex_pending_bgg_import', 'import-1')

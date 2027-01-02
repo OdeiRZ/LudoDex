@@ -12,6 +12,8 @@ interface FriendDetailState {
   activityHidden: boolean
   collectionError: boolean
   playsError: boolean
+  /** Ver plays.ts (failedPage): si no es la primera, la lista que ya se ve sigue valiendo. */
+  playsFailedPage: number | null
   shared: Game[]
   mineOnly: Game[]
   theirsOnly: Game[]
@@ -40,6 +42,7 @@ export const useFriendDetailStore = defineStore('friendDetail', {
     activityHidden: false,
     collectionError: false,
     playsError: false,
+    playsFailedPage: null,
     shared: [],
     mineOnly: [],
     theirsOnly: [],
@@ -163,6 +166,7 @@ export const useFriendDetailStore = defineStore('friendDetail', {
           // reasoning. playsLoaded stays false so the view can tell
           // "still loading" from "failed" via playsError.
           this.playsError = true
+          this.playsFailedPage = page
         }
       } finally {
         if (isCurrent()) this.playsLoading = false
@@ -204,12 +208,9 @@ export const useFriendDetailStore = defineStore('friendDetail', {
           return
         } else if (isAxiosError(err) && err.response?.status === 403) {
           this.activityHidden = true
-        } else {
-          // Swallowed, same reasoning as fetchPlays() above - a failed
-          // stats fetch doesn't block the plays list itself from
-          // rendering, so this doesn't need its own loading/loaded gate.
-          this.playsError = true
         }
+        // Cualquier otro fallo se calla: el resumen es un extra y se vuelve a pedir al abrir la
+        // pestaña. Marcar playsError escondía la lista de partidas, que sí había llegado.
       }
     },
   },

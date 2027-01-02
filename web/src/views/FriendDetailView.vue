@@ -4,7 +4,9 @@ import { useI18n } from 'vue-i18n'
 import { useFriendDetailStore } from '@/stores/friendDetail'
 import { useCollectionScrubber, normalizeLetter } from '@/composables/useCollectionScrubber'
 import { useFeedback } from '@/composables/useFeedback'
-import { FALLBACK_ICON_URL } from '@/lib/assets'
+import { usePageTitle } from '@/composables/usePageTitle'
+import { compareNames } from '@/lib/gameSort'
+import { formatDuration } from '@/lib/playFormat'
 import type { Game } from '@/stores/games'
 import UserAvatar from '@/components/UserAvatar.vue'
 import ActivityChart from '@/components/ActivityChart.vue'
@@ -12,14 +14,22 @@ import GameCard from '@/components/GameCard.vue'
 import GameMeta from '@/components/GameMeta.vue'
 import GameDetailModal, { type DetailGame } from '@/components/GameDetailModal.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
+import PlayMonths from '@/components/PlayMonths.vue'
 import SkeletonGameCard from '@/components/SkeletonGameCard.vue'
+import TabList from '@/components/TabList.vue'
+import TopPlayed from '@/components/TopPlayed.vue'
 
 const props = defineProps<{ friendId: number }>()
 const friendDetail = useFriendDetailStore()
 const feedback = useFeedback()
 const { t } = useI18n()
 
-const activeTab = ref<'collection' | 'plays'>('collection')
+type Tab = 'collection' | 'plays'
+const activeTab = ref<Tab>('collection')
+const tabs = computed<{ value: Tab; label: string }[]>(() => [
+  { value: 'collection', label: t('friends.detail.tabs.collection') },
+  { value: 'plays', label: t('friends.detail.tabs.plays') },
+])
 
 onMounted(() => {
   friendDetail.fetchCollection(props.friendId)
@@ -41,10 +51,9 @@ watch(
 // playsLoaded is the guard against re-fetching every time it's switched
 // back to.
 watch(activeTab, (tab) => {
-  if (tab === 'plays' && !friendDetail.playsLoaded) {
-    friendDetail.fetchPlays(props.friendId, 1)
-    friendDetail.fetchPlaysStats(props.friendId)
-  }
+  if (tab !== 'plays') return
+  if (!friendDetail.playsLoaded) friendDetail.fetchPlays(props.friendId, 1)
+  if (!friendDetail.playsStats) friendDetail.fetchPlaysStats(props.friendId)
 })
 
 function retryPlays() {
@@ -53,11 +62,12 @@ function retryPlays() {
 }
 
 const friendName = computed(() => friendDetail.friend?.name ?? '')
+usePageTitle(() => friendName.value)
 
 // Driven by data rather than three near-identical template blocks - the
 // only real difference between the three sections is which array/i18n
 // strings feed them, so a single v-for renders all three.
-// Alphabetical, same localeCompare DashboardView already sorts its own
+// Alphabetical, same order DashboardView already sorts its own
 // collection by - without this, the three lists render in whatever
 // order the API happened to return them (found live: the real bug
 // behind "the scrubber jumped to the wrong game" reports - the scrubber
@@ -67,7 +77,7 @@ const friendName = computed(() => friendDetail.friend?.name ?? '')
 // before sorting - .sort() mutates in place, and these are the store's
 // own arrays, not a local copy.
 function byName(games: Game[]): Game[] {
-  return [...games].sort((a, b) => a.name.localeCompare(b.name))
+  return [...games].sort((a, b) => compareNames(a.name, b.name))
 }
 
 const collectionSections = computed(() => [
@@ -291,6 +301,18 @@ function onSearchInput() {
 
 onUnmounted(() => clearTimeout(searchDebounce))
 
+// Falló "cargar más": el aviso va junto al botón, sin quitar de la pantalla la lista cargada.
+const loadMoreFailed = computed(
+  () => friendDetail.playsError && (friendDetail.playsFailedPage ?? 1) > 1,
+)
+
+const totalTimeLabel = computed(() => {
+  const stats = friendDetail.playsStats
+  return !stats || stats.duration_known_plays === 0
+    ? t('plays.statsNoDuration')
+    : formatDuration(stats.total_minutes, t)
+})
+
 function loadMore() {
   friendDetail.fetchPlays(props.friendId, friendDetail.playsCurrentPage + 1)
 }
@@ -317,266 +339,247 @@ function loadMore() {
         </RouterLink>
       </div>
 
-      <div class="tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="activeTab === 'collection'"
-          :class="['tab', { active: activeTab === 'collection' }]"
-          @click="activeTab = 'collection'"
-        >
-          {{ $t('friends.detail.tabs.collection') }}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="activeTab === 'plays'"
-          :class="['tab', { active: activeTab === 'plays' }]"
-          @click="activeTab = 'plays'"
-        >
-          {{ $t('friends.detail.tabs.plays') }}
-        </button>
-      </div>
+      <TabList v-model="activeTab" :tabs="tabs" panel-id="friend-tab" :label="friendName" />
 
-      <template v-if="activeTab === 'collection'">
-        <p v-if="friendDetail.activityHidden" class="empty-state">
-          {{ $t('friends.detail.activityNotShared') }}
-        </p>
+      <div id="friend-tab" role="tabpanel" :aria-labelledby="`friend-tab-${activeTab}`">
+        <template v-if="activeTab === 'collection'">
+          <p v-if="friendDetail.activityHidden" class="empty-state">
+            {{ $t('friends.detail.activityNotShared') }}
+          </p>
 
-        <div v-else-if="friendDetail.collectionError" class="load-error">
-          <p role="alert" class="alert alert-error">{{ $t('common.loadError') }}</p>
-          <button type="button" class="btn" @click="friendDetail.fetchCollection(props.friendId)">
-            {{ $t('common.retry') }}
-          </button>
-        </div>
-
-        <ul v-else-if="!friendDetail.collectionLoaded" class="games" role="status" aria-busy="true">
-          <span class="sr-only">{{ $t('friends.detail.collection.loading') }}</span>
-          <li v-for="n in 8" :key="n" class="game-card" aria-hidden="true">
-            <SkeletonGameCard />
-          </li>
-        </ul>
-
-        <div v-else ref="gamesListRef">
-          <section
-            v-for="section in collectionSections"
-            :key="section.key"
-            class="collection-section"
-            :data-section-key="section.key"
-          >
-            <button
-              :ref="(el) => setSectionHeaderRef(section.key, el as Element | null)"
-              type="button"
-              class="collection-section-header"
-              :aria-expanded="!collapsedSections.has(section.key)"
-              @click="toggleSection(section.key)"
-            >
-              <h2>{{ section.title }}</h2>
-              <svg
-                class="collection-section-chevron"
-                :class="{
-                  'collection-section-chevron-collapsed': collapsedSections.has(section.key),
-                }"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
-              >
-                <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" />
-              </svg>
+          <div v-else-if="friendDetail.collectionError" class="load-error">
+            <p role="alert" class="alert alert-error">{{ $t('common.loadError') }}</p>
+            <button type="button" class="btn" @click="friendDetail.fetchCollection(props.friendId)">
+              {{ $t('common.retry') }}
             </button>
-            <p
-              v-if="section.games.length === 0"
-              v-show="!collapsedSections.has(section.key)"
-              class="section-empty-state"
-            >
-              {{ section.empty }}
-            </p>
-            <ul v-else v-show="!collapsedSections.has(section.key)" class="games">
-              <li
-                v-for="game in section.games"
-                :key="game.id"
-                class="game-card"
-                :data-letter="normalizeLetter(game.name)"
-              >
-                <GameCard :image-url="game.image_url" :is-expansion="game.base_game_id !== null">
-                  <div class="game-card-header">
-                    <h3>{{ game.name }}</h3>
-                    <button
-                      type="button"
-                      class="details-icon-button"
-                      :aria-label="$t('picker.viewDetails')"
-                      :title="$t('picker.viewDetails')"
-                      @click="detailGame = game"
-                    >
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        aria-hidden="true"
-                      >
-                        <path
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"
-                        />
-                        <circle
-                          cx="12"
-                          cy="12"
-                          r="3"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        />
-                      </svg>
-                    </button>
-                  </div>
-                  <div v-if="game.base_game_id !== null || game.bgg_id !== null" class="badge-row">
-                    <span
-                      v-if="game.base_game_id !== null"
-                      class="badge badge-expansion"
-                      :title="$t('dashboard.expansionOf', { name: game.base_game_name })"
-                    >
-                      {{ $t('dashboard.expansionOf', { name: game.base_game_name }) }}
-                    </span>
-                    <span v-else class="badge badge-rank">
-                      {{
-                        game.bgg_rank !== null
-                          ? $t('dashboard.rank', { rank: game.bgg_rank })
-                          : $t('dashboard.unranked')
-                      }}
-                    </span>
-                  </div>
-                  <GameMeta
-                    :year="game.year_published"
-                    :min-players="game.min_players"
-                    :max-players="game.max_players"
-                  />
-                </GameCard>
-              </li>
-            </ul>
-          </section>
-        </div>
-      </template>
-
-      <template v-else>
-        <p v-if="friendDetail.activityHidden" class="empty-state">
-          {{ $t('friends.detail.activityNotShared') }}
-        </p>
-
-        <div v-else-if="friendDetail.playsError" class="load-error">
-          <p role="alert" class="alert alert-error">{{ $t('common.loadError') }}</p>
-          <button type="button" class="btn" @click="retryPlays">
-            {{ $t('common.retry') }}
-          </button>
-        </div>
-
-        <template v-else>
-          <div
-            v-if="friendDetail.playsStats && friendDetail.playsStats.total_plays > 0"
-            class="stats-bar"
-          >
-            <div class="stat-tile">
-              <span class="stat-value">{{ friendDetail.playsStats.total_plays }}</span>
-              <span class="stat-label">{{ $t('plays.statsTotalPlays') }}</span>
-            </div>
-            <div class="stat-tile">
-              <span class="stat-value">{{ friendDetail.playsStats.distinct_games }}</span>
-              <span class="stat-label">{{ $t('plays.statsDistinctGames') }}</span>
-            </div>
           </div>
 
-          <ActivityChart
-            v-if="friendDetail.playsStats && friendDetail.playsStats.total_plays > 0"
-            :months="friendDetail.playsStats.monthly_activity"
-          />
-
-          <div
-            v-if="
-              friendDetail.playsLoaded &&
-              (friendDetail.plays.length > 0 || friendDetail.playsSearch)
-            "
-            class="search-field"
+          <ul
+            v-else-if="!friendDetail.collectionLoaded"
+            class="games"
+            role="status"
+            aria-busy="true"
           >
-            <label for="friend-plays-search">{{ $t('plays.searchLabel') }}</label>
-            <input
-              id="friend-plays-search"
-              v-model="searchInput"
-              type="search"
-              :placeholder="$t('plays.searchPlaceholder')"
-              @input="onSearchInput"
-            />
-          </div>
-
-          <p v-if="!friendDetail.playsLoaded" class="loading-state">
-            <LoadingSpinner :size="36" />
-            {{ $t('friends.detail.plays.loading') }}
-          </p>
-
-          <p
-            v-else-if="friendDetail.plays.length === 0 && !friendDetail.playsSearch"
-            class="empty-state"
-          >
-            {{ $t('friends.detail.plays.empty') }}
-          </p>
-
-          <p v-else-if="friendDetail.plays.length === 0" class="empty-state">
-            {{ $t('plays.noMatches') }}
-          </p>
-
-          <ul v-else class="play-list">
-            <li v-for="(play, index) in friendDetail.plays" :key="play.id" class="play-row">
-              <span class="play-index">{{ index + 1 }}</span>
-
-              <button
-                type="button"
-                class="play-cover-button"
-                :aria-label="$t('picker.viewDetails')"
-                :title="$t('picker.viewDetails')"
-                @click="detailGame = play.game"
-              >
-                <img
-                  v-if="play.game.image_url"
-                  :src="play.game.image_url"
-                  alt=""
-                  class="play-cover"
-                />
-                <img
-                  v-else
-                  :src="FALLBACK_ICON_URL"
-                  alt=""
-                  class="play-cover play-cover-fallback"
-                />
-              </button>
-
-              <div class="play-info">
-                <span class="play-name">{{ play.game.name }}</span>
-                <span class="play-meta">
-                  {{ play.played_at }}
-                  <template v-if="play.duration_minutes">
-                    · {{ $t('plays.duration', { minutes: play.duration_minutes }) }}
-                  </template>
-                  <template v-if="play.quantity > 1"> · ×{{ play.quantity }}</template>
-                </span>
-              </div>
+            <span class="sr-only">{{ $t('friends.detail.collection.loading') }}</span>
+            <li v-for="n in 8" :key="n" class="game-card" aria-hidden="true">
+              <SkeletonGameCard />
             </li>
           </ul>
 
-          <button
-            v-if="
-              friendDetail.playsLoaded && friendDetail.playsCurrentPage < friendDetail.playsLastPage
-            "
-            v-press
-            type="button"
-            class="btn load-more"
-            :disabled="friendDetail.playsLoading"
-            @click="loadMore"
-          >
-            {{ $t('plays.loadMore') }}
-          </button>
+          <div v-else ref="gamesListRef">
+            <section
+              v-for="section in collectionSections"
+              :key="section.key"
+              class="collection-section"
+              :data-section-key="section.key"
+            >
+              <button
+                :ref="(el) => setSectionHeaderRef(section.key, el as Element | null)"
+                type="button"
+                class="collection-section-header"
+                :aria-expanded="!collapsedSections.has(section.key)"
+                @click="toggleSection(section.key)"
+              >
+                <h2>{{ section.title }}</h2>
+                <svg
+                  class="collection-section-chevron"
+                  :class="{
+                    'collection-section-chevron-collapsed': collapsedSections.has(section.key),
+                  }"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+              <p
+                v-if="section.games.length === 0"
+                v-show="!collapsedSections.has(section.key)"
+                class="section-empty-state"
+              >
+                {{ section.empty }}
+              </p>
+              <ul v-else v-show="!collapsedSections.has(section.key)" class="games">
+                <li
+                  v-for="game in section.games"
+                  :key="game.id"
+                  class="game-card"
+                  :data-letter="normalizeLetter(game.name)"
+                >
+                  <GameCard :image-url="game.image_url" :is-expansion="game.base_game_id !== null">
+                    <div class="game-card-header">
+                      <h3>{{ game.name }}</h3>
+                      <button
+                        type="button"
+                        class="details-icon-button"
+                        :aria-label="
+                          $t('common.actionFor', {
+                            action: $t('picker.viewDetails'),
+                            name: game.name,
+                          })
+                        "
+                        :title="$t('picker.viewDetails')"
+                        @click="detailGame = game"
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          aria-hidden="true"
+                        >
+                          <path
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"
+                          />
+                          <circle
+                            cx="12"
+                            cy="12"
+                            r="3"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          />
+                        </svg>
+                      </button>
+                    </div>
+                    <div
+                      v-if="game.base_game_id !== null || game.bgg_id !== null"
+                      class="badge-row"
+                    >
+                      <span
+                        v-if="game.base_game_id !== null"
+                        class="badge badge-expansion"
+                        :title="$t('dashboard.expansionOf', { name: game.base_game_name })"
+                      >
+                        {{ $t('dashboard.expansionOf', { name: game.base_game_name }) }}
+                      </span>
+                      <span v-else class="badge badge-rank">
+                        {{
+                          game.bgg_rank !== null
+                            ? $t('dashboard.rank', { rank: game.bgg_rank })
+                            : $t('dashboard.unranked')
+                        }}
+                      </span>
+                    </div>
+                    <GameMeta
+                      :year="game.year_published"
+                      :min-players="game.min_players"
+                      :max-players="game.max_players"
+                      :min-minutes="game.min_playtime_minutes"
+                      :max-minutes="game.max_playtime_minutes"
+                    />
+                  </GameCard>
+                </li>
+              </ul>
+            </section>
+          </div>
         </template>
-      </template>
+
+        <template v-else>
+          <p v-if="friendDetail.activityHidden" class="empty-state">
+            {{ $t('friends.detail.activityNotShared') }}
+          </p>
+
+          <div v-else-if="friendDetail.playsError && !loadMoreFailed" class="load-error">
+            <p role="alert" class="alert alert-error">{{ $t('common.loadError') }}</p>
+            <button type="button" class="btn" @click="retryPlays">
+              {{ $t('common.retry') }}
+            </button>
+          </div>
+
+          <template v-else>
+            <div
+              v-if="friendDetail.playsStats && friendDetail.playsStats.total_plays > 0"
+              class="stats-bar"
+            >
+              <div class="stat-tile">
+                <span class="stat-value">{{ friendDetail.playsStats.total_plays }}</span>
+                <span class="stat-label">{{ $t('plays.statsTotalPlays') }}</span>
+              </div>
+              <div class="stat-tile">
+                <span class="stat-value">{{ friendDetail.playsStats.distinct_games }}</span>
+                <span class="stat-label">{{ $t('plays.statsDistinctGames') }}</span>
+              </div>
+              <div class="stat-tile">
+                <span class="stat-value">{{ totalTimeLabel }}</span>
+                <span class="stat-label">{{ $t('plays.statsTotalTime') }}</span>
+              </div>
+            </div>
+
+            <ActivityChart
+              v-if="friendDetail.playsStats && friendDetail.playsStats.total_plays > 0"
+              :months="friendDetail.playsStats.monthly_activity"
+            />
+
+            <TopPlayed
+              v-if="friendDetail.playsStats && friendDetail.playsStats.top_played.length > 0"
+              :entries="friendDetail.playsStats.top_played"
+            />
+
+            <div
+              v-if="
+                friendDetail.playsLoaded &&
+                (friendDetail.plays.length > 0 || friendDetail.playsSearch)
+              "
+              class="search-field"
+            >
+              <label for="friend-plays-search">{{ $t('plays.searchLabel') }}</label>
+              <input
+                id="friend-plays-search"
+                v-model="searchInput"
+                type="search"
+                :placeholder="$t('plays.searchPlaceholder')"
+                @input="onSearchInput"
+              />
+            </div>
+
+            <p v-if="!friendDetail.playsLoaded" class="loading-state">
+              <LoadingSpinner :size="36" />
+              {{ $t('friends.detail.plays.loading') }}
+            </p>
+
+            <p
+              v-else-if="friendDetail.plays.length === 0 && !friendDetail.playsSearch"
+              class="empty-state"
+            >
+              {{ $t('friends.detail.plays.empty') }}
+            </p>
+
+            <p v-else-if="friendDetail.plays.length === 0" class="empty-state">
+              {{ $t('plays.noMatches') }}
+            </p>
+
+            <PlayMonths
+              v-else
+              :plays="friendDetail.plays"
+              :has-more="friendDetail.playsCurrentPage < friendDetail.playsLastPage"
+              @details="detailGame = $event.game"
+            />
+
+            <p v-if="loadMoreFailed" role="alert" class="alert alert-error">
+              {{ $t('common.loadError') }}
+            </p>
+
+            <button
+              v-if="
+                friendDetail.playsLoaded &&
+                friendDetail.playsCurrentPage < friendDetail.playsLastPage
+              "
+              v-press
+              type="button"
+              class="btn load-more"
+              :disabled="friendDetail.playsLoading"
+              @click="loadMore"
+            >
+              {{ $t('plays.loadMore') }}
+            </button>
+          </template>
+        </template>
+      </div>
     </template>
 
     <Transition name="modal">
@@ -686,28 +689,6 @@ instead of stacked above on its own line. */
 
 .not-found {
   color: var(--color-text-muted);
-}
-
-.tabs {
-  display: flex;
-  gap: var(--space-2);
-  margin-bottom: var(--space-4);
-  border-bottom: 1px solid var(--color-border-strong);
-}
-
-.tab {
-  padding: var(--space-2) var(--space-3);
-  border: none;
-  background: none;
-  color: var(--color-text-muted);
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-}
-
-.tab.active {
-  color: var(--color-heading);
-  border-bottom-color: var(--color-primary);
-  font-weight: 500;
 }
 
 /* .loading-state/.empty-state themselves come from the global main.css
@@ -887,109 +868,8 @@ the base .badge is inline-flex. */
   margin-bottom: var(--space-4);
 }
 
-.play-list {
-  list-style: none;
-  margin: 0 0 var(--space-4);
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.play-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-surface);
-  border-radius: var(--radius);
-  transition: background-color 0.15s ease;
-}
-
-.play-row:hover {
-  background: var(--color-surface-hover);
-}
-
-.play-index {
-  width: 0.75rem;
-  flex-shrink: 0;
-  text-align: left;
-  color: var(--color-text-muted);
-  font-size: 0.85rem;
-}
-
-/* No border/background/padding of its own beyond resetting the button
-defaults - visually this should read as just the cover image sitting in
-the row, same as before it became clickable (same pattern already used
-in PlaysView.vue for its own equivalent). */
-.play-cover-button {
-  display: block;
-  padding: 0;
-  border: none;
-  background: none;
-  border-radius: var(--radius);
-  flex-shrink: 0;
-  cursor: pointer;
-}
-
-.play-cover {
-  display: block;
-  width: 56px;
-  height: 56px;
-  object-fit: cover;
-  border-radius: var(--radius-sm);
-  flex-shrink: 0;
-  transition:
-    transform 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-/* Same "this is clickable" language as GameCard's own hover, scaled
-down to fit a 56px thumbnail - see PlaysView.vue's identical rule for
-why a scale-up instead of an outline ring at this size. */
-.play-cover-button:hover .play-cover {
-  transform: scale(1.08);
-  box-shadow: var(--shadow-card-hover);
-}
-
-.play-cover-fallback {
-  object-fit: contain;
-  padding: var(--space-1);
-  opacity: 0.4;
-  background: var(--color-surface-hover);
-}
-
-.play-info {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.play-name {
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.play-meta {
-  color: var(--color-text-muted);
-  font-size: 0.85rem;
-}
-
 .load-more {
   display: block;
   margin: 0 auto;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .play-row,
-  .play-cover {
-    transition: none;
-  }
-
-  .play-cover-button:hover .play-cover {
-    transform: none;
-  }
 }
 </style>

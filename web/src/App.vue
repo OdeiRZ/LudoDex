@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch, watchEffect } from 'vue'
+import { RouterLink, RouterView, START_LOCATION, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useBggImportStore } from '@/stores/bggImport'
 import { useFriendsStore } from '@/stores/friends'
@@ -14,6 +14,7 @@ import PoweredByBgg from '@/components/PoweredByBgg.vue'
 import ScrollToTopButton from '@/components/ScrollToTopButton.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import { apiWaking } from '@/lib/apiWaking'
+import { pageTitleOverride } from '@/composables/usePageTitle'
 
 const auth = useAuthStore()
 const friends = useFriendsStore()
@@ -61,9 +62,39 @@ function onLogout() {
 // wrapping onto a second row - closes on navigation so it doesn't stay
 // open over the next page.
 const mobileMenuOpen = ref(false)
+const hamburger = useTemplateRef('hamburger')
 
-router.afterEach(() => {
+function onMobileMenuEscape() {
   mobileMenuOpen.value = false
+  hamburger.value?.focus()
+}
+
+// El nombre de la página en la pestaña del navegador, en el historial y en el lector de pantalla:
+// con "LudoDex" en todas no se distinguían.
+watchEffect(() => {
+  const title =
+    pageTitleOverride.value ?? (route.meta.titleKey ? i18n.global.t(route.meta.titleKey) : null)
+  document.title = title ? `${title} · LudoDex` : 'LudoDex'
+})
+
+const main = useTemplateRef('main')
+
+// Lleva el foco al título de la página. Sin recarga de por medio, el foco se quedaba en el enlace
+// pulsado (o se perdía con él): un lector de pantalla no decía que la página había cambiado.
+function focusContent() {
+  const target = main.value?.querySelector('h1') ?? main.value
+  target?.setAttribute('tabindex', '-1')
+  target?.focus({ preventScroll: true })
+}
+
+router.afterEach((to, from, failure) => {
+  mobileMenuOpen.value = false
+
+  if (!failure && from !== START_LOCATION && to.path !== from.path) {
+    void nextTick(() => {
+      if (!main.value?.contains(document.activeElement)) focusContent()
+    })
+  }
 
   // The badge otherwise only ever reflected whatever fetchAll() saw on the
   // very first load this session (login/reload, see the watcher below) -
@@ -173,6 +204,10 @@ async function onResendVerification() {
 </script>
 
 <template>
+  <a href="#content" class="skip-link" @click.prevent="focusContent">{{
+    $t('common.skipToContent')
+  }}</a>
+
   <header>
     <RouterLink :to="{ name: 'dashboard' }" class="brand"
       ><span class="brand-dice" :class="{ roll: diceRolling }" aria-hidden="true">🎲</span>
@@ -183,11 +218,12 @@ async function onResendVerification() {
       v-if="auth.isAuthenticated && auth.user"
       :to="{ name: 'profile' }"
       class="mobile-avatar"
+      :aria-label="$t('profile.title')"
     >
       <UserAvatar :name="auth.user.name" :avatar-url="auth.user.avatar_url" :size="24" />
     </RouterLink>
 
-    <nav v-if="auth.isAuthenticated" class="primary-nav">
+    <nav v-if="auth.isAuthenticated" class="primary-nav" :aria-label="$t('common.mainNavigation')">
       <RouterLink :to="{ name: 'dashboard' }">{{ $t('nav.collection') }}</RouterLink>
       <RouterLink :to="{ name: 'picker' }">{{ $t('nav.picker') }}</RouterLink>
       <RouterLink :to="{ name: 'plays' }">{{ $t('nav.plays') }}</RouterLink>
@@ -197,14 +233,22 @@ async function onResendVerification() {
         :class="{ 'router-link-exact-active': isFriendsRoute }"
       >
         {{ $t('nav.friends') }}
-        <span v-if="friends.incomingRequests.length > 0" class="nav-badge" aria-hidden="true" />
+        <template v-if="friends.incomingRequests.length > 0">
+          <span class="nav-badge" aria-hidden="true" />
+          <span class="sr-only">{{
+            $t('nav.pendingRequests', { count: friends.incomingRequests.length })
+          }}</span>
+        </template>
       </RouterLink>
     </nav>
 
     <button
       v-if="auth.isAuthenticated"
+      ref="hamburger"
       type="button"
       class="hamburger-btn"
+      aria-controls="mobile-nav"
+      @keydown.esc="onMobileMenuEscape"
       :aria-expanded="mobileMenuOpen"
       :aria-label="$t('common.menu')"
       @click="mobileMenuOpen = !mobileMenuOpen"
@@ -220,7 +264,13 @@ async function onResendVerification() {
       </svg>
     </button>
 
-    <nav v-if="auth.isAuthenticated && mobileMenuOpen" class="mobile-nav">
+    <nav
+      v-if="auth.isAuthenticated && mobileMenuOpen"
+      id="mobile-nav"
+      class="mobile-nav"
+      :aria-label="$t('common.mainNavigation')"
+      @keydown.esc="onMobileMenuEscape"
+    >
       <RouterLink :to="{ name: 'dashboard' }">{{ $t('nav.collection') }}</RouterLink>
       <RouterLink :to="{ name: 'picker' }">{{ $t('nav.picker') }}</RouterLink>
       <RouterLink :to="{ name: 'plays' }">{{ $t('nav.plays') }}</RouterLink>
@@ -230,13 +280,23 @@ async function onResendVerification() {
         :class="{ 'router-link-exact-active': isFriendsRoute }"
       >
         {{ $t('nav.friends') }}
-        <span v-if="friends.incomingRequests.length > 0" class="nav-badge" aria-hidden="true" />
+        <template v-if="friends.incomingRequests.length > 0">
+          <span class="nav-badge" aria-hidden="true" />
+          <span class="sr-only">{{
+            $t('nav.pendingRequests', { count: friends.incomingRequests.length })
+          }}</span>
+        </template>
       </RouterLink>
     </nav>
 
     <div class="session">
       <template v-if="auth.isAuthenticated">
-        <RouterLink v-if="auth.user" :to="{ name: 'profile' }" class="user-name">
+        <RouterLink
+          v-if="auth.user"
+          :to="{ name: 'profile' }"
+          class="user-name"
+          :aria-label="$t('profile.title')"
+        >
           <UserAvatar :name="auth.user.name" :avatar-url="auth.user.avatar_url" :size="24" />
         </RouterLink>
         <ThemeToggle />
@@ -304,7 +364,7 @@ async function onResendVerification() {
     {{ $t('common.apiWaking') }}
   </p>
 
-  <main>
+  <main id="content" ref="main">
     <!-- Sin <Transition>: el cambio de pantalla lo anima el navegador
          (lib/viewTransition.ts), sin el instante en blanco del out-in. -->
     <RouterView />
@@ -320,6 +380,24 @@ async function onResendVerification() {
 </template>
 
 <style scoped>
+/* Fuera de la vista hasta que el foco llega a él, con el primer Tab. */
+.skip-link {
+  position: absolute;
+  z-index: 60;
+  top: var(--space-2);
+  left: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--color-primary);
+  color: #fff;
+  font-weight: 600;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
 header {
   display: flex;
   align-items: center;

@@ -90,7 +90,7 @@ onUnmounted(() => clearTimeout(confirmTimeout))
       <p role="alert" class="alert alert-error">{{ $t('common.loadError') }}</p>
       <button type="button" class="btn retry" @click="load">{{ $t('common.retry') }}</button>
     </template>
-    <p v-else-if="!sessions" role="status"><LoadingSpinner :size="24" /></p>
+    <p v-else-if="!sessions"><LoadingSpinner :size="24" /></p>
 
     <template v-else>
       <ul class="sessions">

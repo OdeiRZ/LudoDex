@@ -8,6 +8,7 @@ import { useBggImportStore } from '@/stores/bggImport'
 import { useGamesStore, type BggCsvImportResult } from '@/stores/games'
 import { usePlaysStore, type PlaysImportResult } from '@/stores/plays'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
+import TabList from '@/components/TabList.vue'
 import { useFeedback } from '@/composables/useFeedback'
 import { requestErrorMessage } from '@/lib/errors'
 
@@ -18,7 +19,13 @@ const { t } = useI18n()
 const route = useRoute()
 const feedback = useFeedback()
 
-const method = ref<'username' | 'csv' | 'plays'>(route.query.tab === 'plays' ? 'plays' : 'username')
+type Method = 'username' | 'csv' | 'plays'
+const method = ref<Method>(route.query.tab === 'plays' ? 'plays' : 'username')
+const tabs = computed<{ value: Method; label: string }[]>(() => [
+  { value: 'username', label: t('importBgg.tabUsername') },
+  { value: 'csv', label: t('importBgg.tabCsv') },
+  { value: 'plays', label: t('importBgg.tabPlays') },
+])
 
 // Prefilled from the profile's own saved bgg_username (asked for directly)
 // so it doesn't have to be retyped on every visit - still a plain editable/
@@ -137,218 +144,201 @@ onMounted(() => bggImport.resume())
     <div class="card">
       <h1>{{ $t('importBgg.title') }}</h1>
 
-      <div class="method-tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="method === 'username'"
-          :class="['method-tab', { active: method === 'username' }]"
-          @click="method = 'username'"
-        >
-          {{ $t('importBgg.tabUsername') }}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="method === 'csv'"
-          :class="['method-tab', { active: method === 'csv' }]"
-          @click="method = 'csv'"
-        >
-          {{ $t('importBgg.tabCsv') }}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="method === 'plays'"
-          :class="['method-tab', { active: method === 'plays' }]"
-          @click="method = 'plays'"
-        >
-          {{ $t('importBgg.tabPlays') }}
-        </button>
+      <TabList
+        v-model="method"
+        :tabs="tabs"
+        panel-id="import-method"
+        :label="$t('importBgg.title')"
+      />
+
+      <div id="import-method" role="tabpanel" :aria-labelledby="`import-method-${method}`">
+        <template v-if="method === 'username'">
+          <form
+            v-if="phase === 'idle' || phase === 'failed'"
+            class="form"
+            @submit.prevent="onSubmit"
+          >
+            <p class="hint">{{ $t('importBgg.usernameHint') }}</p>
+
+            <div>
+              <label for="bgg_username">{{ $t('importBgg.username') }}</label>
+              <input
+                id="bgg_username"
+                v-model="username"
+                type="text"
+                required
+                :disabled="submitting"
+              />
+            </div>
+
+            <label class="plays-full-label">
+              <input
+                id="remove_missing"
+                v-model="removeMissing"
+                type="checkbox"
+                :disabled="submitting"
+              />
+              {{ $t('importBgg.removeMissingLabel') }}
+            </label>
+            <p class="hint">{{ $t('importBgg.removeMissingHint') }}</p>
+
+            <p v-if="phase === 'failed'" role="alert" class="alert alert-error">
+              {{ errorMessage ?? $t('importBgg.genericFailedError') }}
+            </p>
+
+            <button v-press type="submit" class="btn btn-primary" :disabled="submitting">
+              {{ $t('importBgg.submit') }}
+            </button>
+          </form>
+
+          <div v-else-if="phase === 'pending'" role="status" class="status-block">
+            <LoadingSpinner :size="36" />
+            <p>
+              {{ $t('importBgg.pending') }}
+            </p>
+            <p class="alert alert-info">{{ $t('importBgg.canLeavePage') }}</p>
+          </div>
+
+          <div v-else-if="phase === 'completed'" role="status" class="status-block">
+            <p>{{ $t('importBgg.completed', { count: importedCount }) }}</p>
+            <p v-if="removedCount">
+              {{ $t('importBgg.removedMissing', { count: removedCount }, removedCount) }}
+            </p>
+            <RouterLink :to="{ name: 'dashboard' }" class="btn btn-primary">{{
+              $t('importBgg.viewCollection')
+            }}</RouterLink>
+          </div>
+        </template>
+
+        <template v-else-if="method === 'csv'">
+          <form v-if="!csvResult" class="form" @submit.prevent="onCsvSubmit">
+            <p class="hint">{{ $t('importBgg.csvHint') }}</p>
+            <p class="hint">{{ $t('importBgg.readOnlyNotice') }}</p>
+
+            <div>
+              <label for="csv_file">{{ $t('importBgg.csvFile') }}</label>
+              <input
+                id="csv_file"
+                type="file"
+                accept=".csv,text/csv"
+                required
+                :disabled="csvSubmitting"
+                @change="onCsvFileChange"
+              />
+            </div>
+
+            <p v-if="csvErrorMessage" role="alert" class="alert alert-error">
+              {{ csvErrorMessage }}
+            </p>
+
+            <p v-if="csvSubmitting" class="alert alert-info csv-submitting">
+              <LoadingSpinner :size="28" />
+              {{ $t('importBgg.dontCloseTab') }}
+            </p>
+
+            <button
+              v-press
+              type="submit"
+              class="btn btn-primary"
+              :disabled="csvSubmitting || !csvFile"
+            >
+              {{ csvSubmitting ? $t('importBgg.csvSubmitting') : $t('importBgg.csvSubmit') }}
+            </button>
+          </form>
+
+          <div v-else role="status" class="status-block">
+            <p>
+              {{
+                csvResult.skipped_expansions_count > 0
+                  ? $t('importBgg.csvCompletedWithSkipped', {
+                      count: csvResult.imported_count,
+                      skipped: csvResult.skipped_expansions_count,
+                    })
+                  : $t('importBgg.csvCompleted', { count: csvResult.imported_count })
+              }}
+            </p>
+
+            <div v-if="csvResult.warnings.length" class="warnings">
+              <p class="warnings-title">{{ $t('importBgg.csvWarningsTitle') }}</p>
+              <ul>
+                <li v-for="warning in csvResult.warnings" :key="warning">{{ warning }}</li>
+              </ul>
+            </div>
+
+            <RouterLink :to="{ name: 'dashboard' }" class="btn btn-primary">{{
+              $t('importBgg.viewCollection')
+            }}</RouterLink>
+          </div>
+        </template>
+
+        <template v-else>
+          <form v-if="!playsResult" class="form" @submit.prevent="onPlaysSubmit">
+            <p class="hint">{{ $t('importBgg.playsHint') }}</p>
+
+            <div>
+              <label for="plays_bgg_username">{{ $t('importBgg.username') }}</label>
+              <input
+                id="plays_bgg_username"
+                v-model="playsUsername"
+                type="text"
+                required
+                :disabled="playsSubmitting"
+              />
+            </div>
+
+            <label class="plays-full-label">
+              <input v-model="playsFull" type="checkbox" :disabled="playsSubmitting" />
+              {{ $t('importBgg.playsFullLabel') }}
+            </label>
+            <p class="hint">{{ $t('importBgg.playsFullHint') }}</p>
+
+            <p v-if="playsErrorMessage" role="alert" class="alert alert-error">
+              {{ playsErrorMessage }}
+            </p>
+
+            <p v-if="playsSubmitting" class="alert alert-info csv-submitting">
+              <LoadingSpinner :size="28" />
+              {{ $t('importBgg.dontCloseTab') }}
+            </p>
+
+            <button
+              v-press
+              type="submit"
+              class="btn btn-primary"
+              :disabled="playsSubmitting || !playsUsername"
+            >
+              {{ playsSubmitting ? $t('importBgg.playsSubmitting') : $t('importBgg.playsSubmit') }}
+            </button>
+          </form>
+
+          <div v-else role="status" class="status-block">
+            <p>
+              {{
+                $t(
+                  'importBgg.playsCompleted',
+                  { count: playsResult.imported_count },
+                  playsResult.imported_count,
+                )
+              }}
+            </p>
+            <p v-if="playsResult.removed_count">
+              {{
+                $t(
+                  'importBgg.playsRemoved',
+                  { count: playsResult.removed_count },
+                  playsResult.removed_count,
+                )
+              }}
+            </p>
+            <p v-if="playsResult.complete === false" class="alert alert-info">
+              {{ $t('importBgg.playsIncomplete') }}
+            </p>
+            <RouterLink :to="{ name: 'plays' }" class="btn btn-primary">{{
+              $t('importBgg.viewPlays')
+            }}</RouterLink>
+          </div>
+        </template>
       </div>
-
-      <template v-if="method === 'username'">
-        <form v-if="phase === 'idle' || phase === 'failed'" class="form" @submit.prevent="onSubmit">
-          <p class="hint">{{ $t('importBgg.usernameHint') }}</p>
-
-          <div>
-            <label for="bgg_username">{{ $t('importBgg.username') }}</label>
-            <input
-              id="bgg_username"
-              v-model="username"
-              type="text"
-              required
-              :disabled="submitting"
-            />
-          </div>
-
-          <label class="plays-full-label">
-            <input
-              id="remove_missing"
-              v-model="removeMissing"
-              type="checkbox"
-              :disabled="submitting"
-            />
-            {{ $t('importBgg.removeMissingLabel') }}
-          </label>
-          <p class="hint">{{ $t('importBgg.removeMissingHint') }}</p>
-
-          <p v-if="phase === 'failed'" role="alert" class="alert alert-error">
-            {{ errorMessage ?? $t('importBgg.genericFailedError') }}
-          </p>
-
-          <button v-press type="submit" class="btn btn-primary" :disabled="submitting">
-            {{ $t('importBgg.submit') }}
-          </button>
-        </form>
-
-        <div v-else-if="phase === 'pending'" role="status" class="status-block">
-          <LoadingSpinner :size="36" />
-          <p>
-            {{ $t('importBgg.pending') }}
-          </p>
-          <p class="alert alert-info">{{ $t('importBgg.canLeavePage') }}</p>
-        </div>
-
-        <div v-else-if="phase === 'completed'" role="status" class="status-block">
-          <p>{{ $t('importBgg.completed', { count: importedCount }) }}</p>
-          <p v-if="removedCount">
-            {{ $t('importBgg.removedMissing', { count: removedCount }, removedCount) }}
-          </p>
-          <RouterLink :to="{ name: 'dashboard' }" class="btn btn-primary">{{
-            $t('importBgg.viewCollection')
-          }}</RouterLink>
-        </div>
-      </template>
-
-      <template v-else-if="method === 'csv'">
-        <form v-if="!csvResult" class="form" @submit.prevent="onCsvSubmit">
-          <p class="hint">{{ $t('importBgg.csvHint') }}</p>
-          <p class="hint">{{ $t('importBgg.readOnlyNotice') }}</p>
-
-          <div>
-            <label for="csv_file">{{ $t('importBgg.csvFile') }}</label>
-            <input
-              id="csv_file"
-              type="file"
-              accept=".csv,text/csv"
-              required
-              :disabled="csvSubmitting"
-              @change="onCsvFileChange"
-            />
-          </div>
-
-          <p v-if="csvErrorMessage" role="alert" class="alert alert-error">
-            {{ csvErrorMessage }}
-          </p>
-
-          <p v-if="csvSubmitting" class="alert alert-info csv-submitting">
-            <LoadingSpinner :size="28" />
-            {{ $t('importBgg.dontCloseTab') }}
-          </p>
-
-          <button
-            v-press
-            type="submit"
-            class="btn btn-primary"
-            :disabled="csvSubmitting || !csvFile"
-          >
-            {{ csvSubmitting ? $t('importBgg.csvSubmitting') : $t('importBgg.csvSubmit') }}
-          </button>
-        </form>
-
-        <div v-else role="status" class="status-block">
-          <p>
-            {{
-              csvResult.skipped_expansions_count > 0
-                ? $t('importBgg.csvCompletedWithSkipped', {
-                    count: csvResult.imported_count,
-                    skipped: csvResult.skipped_expansions_count,
-                  })
-                : $t('importBgg.csvCompleted', { count: csvResult.imported_count })
-            }}
-          </p>
-
-          <div v-if="csvResult.warnings.length" class="warnings">
-            <p class="warnings-title">{{ $t('importBgg.csvWarningsTitle') }}</p>
-            <ul>
-              <li v-for="warning in csvResult.warnings" :key="warning">{{ warning }}</li>
-            </ul>
-          </div>
-
-          <RouterLink :to="{ name: 'dashboard' }" class="btn btn-primary">{{
-            $t('importBgg.viewCollection')
-          }}</RouterLink>
-        </div>
-      </template>
-
-      <template v-else>
-        <form v-if="!playsResult" class="form" @submit.prevent="onPlaysSubmit">
-          <p class="hint">{{ $t('importBgg.playsHint') }}</p>
-
-          <div>
-            <label for="plays_bgg_username">{{ $t('importBgg.username') }}</label>
-            <input
-              id="plays_bgg_username"
-              v-model="playsUsername"
-              type="text"
-              required
-              :disabled="playsSubmitting"
-            />
-          </div>
-
-          <label class="plays-full-label">
-            <input v-model="playsFull" type="checkbox" :disabled="playsSubmitting" />
-            {{ $t('importBgg.playsFullLabel') }}
-          </label>
-          <p class="hint">{{ $t('importBgg.playsFullHint') }}</p>
-
-          <p v-if="playsErrorMessage" role="alert" class="alert alert-error">
-            {{ playsErrorMessage }}
-          </p>
-
-          <p v-if="playsSubmitting" class="alert alert-info csv-submitting">
-            <LoadingSpinner :size="28" />
-            {{ $t('importBgg.dontCloseTab') }}
-          </p>
-
-          <button
-            v-press
-            type="submit"
-            class="btn btn-primary"
-            :disabled="playsSubmitting || !playsUsername"
-          >
-            {{ playsSubmitting ? $t('importBgg.playsSubmitting') : $t('importBgg.playsSubmit') }}
-          </button>
-        </form>
-
-        <div v-else role="status" class="status-block">
-          <p>
-            {{
-              $t(
-                'importBgg.playsCompleted',
-                { count: playsResult.imported_count },
-                playsResult.imported_count,
-              )
-            }}
-          </p>
-          <p v-if="playsResult.removed_count">
-            {{
-              $t(
-                'importBgg.playsRemoved',
-                { count: playsResult.removed_count },
-                playsResult.removed_count,
-              )
-            }}
-          </p>
-          <p v-if="playsResult.complete === false" class="alert alert-info">
-            {{ $t('importBgg.playsIncomplete') }}
-          </p>
-          <RouterLink :to="{ name: 'plays' }" class="btn btn-primary">{{
-            $t('importBgg.viewPlays')
-          }}</RouterLink>
-        </div>
-      </template>
     </div>
   </div>
 </template>
@@ -361,28 +351,6 @@ onMounted(() => bggImport.resume())
 
 h1 {
   margin-bottom: var(--space-4);
-}
-
-.method-tabs {
-  display: flex;
-  gap: var(--space-2);
-  margin-bottom: var(--space-4);
-  border-bottom: 1px solid var(--color-border-strong);
-}
-
-.method-tab {
-  padding: var(--space-2) var(--space-3);
-  border: none;
-  background: none;
-  color: var(--color-text-muted);
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-}
-
-.method-tab.active {
-  color: var(--color-heading);
-  border-bottom-color: var(--color-primary);
-  font-weight: 500;
 }
 
 .hint {

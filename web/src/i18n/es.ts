@@ -293,6 +293,7 @@ export default {
     copyFailed: 'No se ha podido copiar; selecciónalo y cópialo a mano.',
     stopped: 'Has dejado de compartir tu colección.',
     error: 'No se ha podido completar la acción con el enlace.',
+    loadError: 'No se ha podido cargar tu enlace.',
   },
   publicCollection: {
     title: 'Colección de {name}',

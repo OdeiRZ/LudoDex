@@ -239,6 +239,30 @@ describe('useFriendDetailStore', () => {
     })
   })
 
+  it('remembers which page failed, so the ones already on screen can stay', async () => {
+    const store = useFriendDetailStore()
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      data: { data: [{ id: 'p1' }], meta: { current_page: 1, last_page: 2 } },
+    })
+    await store.fetchPlays(2, 1)
+    vi.mocked(apiClient.get).mockRejectedValueOnce(new Error('red'))
+    await store.fetchPlays(2, 2)
+
+    expect(store.playsError).toBe(true)
+    expect(store.playsFailedPage).toBe(2)
+    expect(store.plays).toHaveLength(1)
+  })
+
+  it('keeps the list of plays when only the summary fails', async () => {
+    const store = useFriendDetailStore()
+    vi.mocked(apiClient.get).mockRejectedValueOnce(new Error('red'))
+
+    await store.fetchPlaysStats(2)
+
+    expect(store.playsError).toBe(false)
+    expect(store.playsStats).toBeNull()
+  })
+
   describe('setPlaysSearch', () => {
     it('sets the term and reloads from page 1', async () => {
       vi.mocked(apiClient.get).mockResolvedValue({

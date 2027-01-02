@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { searchText } from '@/lib/searchText'
 
 const props = withDefaults(
@@ -30,6 +30,9 @@ const emit = defineEmits<{
 
 const draft = ref('')
 const isOpen = ref(false)
+// La sugerencia marcada con las flechas; -1, ninguna (Intro añade entonces lo escrito).
+const activeIndex = ref(-1)
+const listRef = useTemplateRef('list')
 
 // Shows every not-yet-picked suggestion on focus (not only once the user
 // starts typing, unlike a plain <datalist>) while still narrowing as they
@@ -48,6 +51,23 @@ const filteredSuggestions = computed(() => {
         searchText(props.translate(suggestion)).includes(query)),
   )
 })
+
+watch([draft, isOpen], () => {
+  activeIndex.value = -1
+})
+
+function moveActive(step: 1 | -1) {
+  const count = filteredSuggestions.value.length
+  if (!isOpen.value || count === 0) {
+    isOpen.value = true
+    return
+  }
+  // -1 (el propio campo) es una parada más del recorrido.
+  activeIndex.value = ((activeIndex.value + 1 + step + count + 1) % (count + 1)) - 1
+  void nextTick(() => {
+    listRef.value?.children[activeIndex.value]?.scrollIntoView?.({ block: 'nearest' })
+  })
+}
 
 function addTag(value: string = draft.value) {
   const normalized = props.normalize(value.trim())
@@ -74,8 +94,11 @@ function removeTag(tag: string) {
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Enter' || event.key === ',') {
     event.preventDefault()
-    addTag()
+    addTag(event.key === 'Enter' ? filteredSuggestions.value[activeIndex.value] : undefined)
     isOpen.value = false
+  } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    moveActive(event.key === 'ArrowDown' ? 1 : -1)
   } else if (event.key === 'Escape') {
     isOpen.value = false
   }
@@ -111,7 +134,11 @@ function onBlur() {
         type="text"
         role="combobox"
         aria-autocomplete="list"
-        :aria-expanded="isOpen"
+        :aria-expanded="isOpen && filteredSuggestions.length > 0"
+        :aria-controls="`${listId}-suggestions`"
+        :aria-activedescendant="
+          activeIndex >= 0 ? `${listId}-suggestion-${activeIndex}` : undefined
+        "
         autocomplete="off"
         :placeholder="$t('tagInput.placeholder')"
         @keydown="onKeydown"
@@ -119,19 +146,26 @@ function onBlur() {
         @blur="onBlur"
       />
 
-      <ul v-if="isOpen && filteredSuggestions.length" class="suggestions">
-        <li v-for="suggestion in filteredSuggestions" :key="suggestion">
-          <!-- mousedown.prevent keeps focus on the input instead of letting
-               the browser shift it to this button first, so @blur above
-               never fires for this click and the list doesn't vanish
-               before selectSuggestion runs. tabindex="-1" keeps these out of
-               tab order entirely: without it, Tab moves focus onto a button
-               that @blur's own isOpen=false then removes from the DOM,
-               dropping focus back to <body>. Keyboard users can still add
-               any suggestion by typing its text and pressing Enter. -->
-          <button type="button" tabindex="-1" @mousedown.prevent="selectSuggestion(suggestion)">
-            {{ translate(suggestion) }}
-          </button>
+      <ul
+        v-if="isOpen && filteredSuggestions.length"
+        :id="`${listId}-suggestions`"
+        ref="list"
+        class="suggestions"
+        role="listbox"
+        :aria-label="$t('tagInput.suggestions')"
+      >
+        <!-- mousedown.prevent deja el foco en el campo: si se fuera, @blur cerraría la lista antes
+             de elegir. Con el teclado se recorren con las flechas, sin salir del campo. -->
+        <li
+          v-for="(suggestion, index) in filteredSuggestions"
+          :id="`${listId}-suggestion-${index}`"
+          :key="suggestion"
+          role="option"
+          :aria-selected="index === activeIndex"
+          :class="['suggestion', { active: index === activeIndex }]"
+          @mousedown.prevent="selectSuggestion(suggestion)"
+        >
+          {{ translate(suggestion) }}
         </li>
       </ul>
     </div>
@@ -212,19 +246,20 @@ function onBlur() {
   box-shadow: var(--shadow-card);
 }
 
-.suggestions button {
-  display: block;
-  width: 100%;
+.suggestion {
   padding: var(--space-2) var(--space-3);
-  border: none;
   border-radius: var(--radius-sm);
-  background: none;
   color: var(--color-text);
-  text-align: left;
   cursor: pointer;
 }
 
-.suggestions button:hover {
+.suggestion:hover,
+.suggestion.active {
   background: var(--color-surface-hover);
+}
+
+.suggestion.active {
+  outline: 2px solid var(--color-primary-hover);
+  outline-offset: -2px;
 }
 </style>

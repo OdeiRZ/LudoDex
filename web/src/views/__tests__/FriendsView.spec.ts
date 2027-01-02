@@ -84,7 +84,7 @@ describe('FriendsView', () => {
     const target = makeFriend({ id: 9, name: 'Encontrado' })
     vi.spyOn(store, 'searchByEmail').mockResolvedValue(target)
 
-    await wrapper.find('input[type="text"]').setValue('encontrado@example.com')
+    await wrapper.find('.search-form input').setValue('encontrado@example.com')
     await wrapper.find('.search-form').trigger('submit')
     await flushPromises()
 
@@ -98,7 +98,7 @@ describe('FriendsView', () => {
     vi.spyOn(store, 'searchByBggUsername').mockResolvedValue(null)
 
     await wrapper.find('select').setValue('bgg_username')
-    await wrapper.find('input[type="text"]').setValue('un_usuario')
+    await wrapper.find('.search-form input').setValue('un_usuario')
     await wrapper.find('.search-form').trigger('submit')
     await flushPromises()
 
@@ -110,7 +110,7 @@ describe('FriendsView', () => {
     await flushPromises()
     vi.spyOn(store, 'searchByEmail').mockResolvedValue(null)
 
-    await wrapper.find('input[type="text"]').setValue('nadie@example.com')
+    await wrapper.find('.search-form input').setValue('nadie@example.com')
     await wrapper.find('.search-form').trigger('submit')
     await flushPromises()
 
@@ -128,7 +128,7 @@ describe('FriendsView', () => {
       },
     })
 
-    await wrapper.find('input[type="text"]').setValue('no-es-un-email')
+    await wrapper.find('.search-form input').setValue('no-es-un-email')
     await wrapper.find('.search-form').trigger('submit')
     await flushPromises()
 
@@ -146,7 +146,7 @@ describe('FriendsView', () => {
     vi.spyOn(store, 'searchByEmail').mockResolvedValue(target)
     vi.spyOn(store, 'sendRequest').mockResolvedValue()
 
-    await wrapper.find('input[type="text"]').setValue('encontrado@example.com')
+    await wrapper.find('.search-form input').setValue('encontrado@example.com')
     await wrapper.find('.search-form').trigger('submit')
     await flushPromises()
     await wrapper.find('.search-result button').trigger('click')
@@ -166,7 +166,7 @@ describe('FriendsView', () => {
       response: { status: 422, data: { errors: { user_id: ['Ya sois amigos.'] } } },
     })
 
-    await wrapper.find('input[type="text"]').setValue('encontrado@example.com')
+    await wrapper.find('.search-form input').setValue('encontrado@example.com')
     await wrapper.find('.search-form').trigger('submit')
     await flushPromises()
     await wrapper.find('.search-result button').trigger('click')
@@ -226,7 +226,7 @@ describe('FriendsView', () => {
     await button.trigger('click')
 
     expect(store.removeRelationship).not.toHaveBeenCalled()
-    expect(button.attributes('aria-label')).toBe('¿Seguro?')
+    expect(button.attributes('aria-label')).toBe('¿Seguro?: Amigo Uno')
 
     await button.trigger('click')
     await flushPromises()
@@ -260,7 +260,7 @@ describe('FriendsView', () => {
 
     const link = wrapper.find('.friend-row a[href="/friends/42"]')
     expect(link.exists()).toBe(true)
-    expect(link.attributes('aria-label')).toBe('Colección')
+    expect(link.attributes('aria-label')).toBe('Colección: Amigo Uno')
   })
 
   it('blocks a friend from the friends list, requiring a second click within the confirmation window', async () => {
@@ -276,7 +276,7 @@ describe('FriendsView', () => {
     await button.trigger('click')
 
     expect(store.blockUser).not.toHaveBeenCalled()
-    expect(button.attributes('aria-label')).toBe('¿Seguro?')
+    expect(button.attributes('aria-label')).toBe('¿Seguro?: Amigo Uno')
 
     await button.trigger('click')
     await flushPromises()
@@ -297,7 +297,7 @@ describe('FriendsView', () => {
     await button.trigger('click')
 
     expect(store.blockUser).not.toHaveBeenCalled()
-    expect(button.attributes('aria-label')).toBe('¿Seguro?')
+    expect(button.attributes('aria-label')).toBe('¿Seguro?: Pide Amistad')
 
     await button.trigger('click')
     await flushPromises()

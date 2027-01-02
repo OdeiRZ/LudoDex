@@ -527,6 +527,57 @@ describe('FriendDetailView', () => {
     expect(modal.props('game').name).toBe('Catan')
   })
 
+  it('shows the plays by month with the total time and the most played games', async () => {
+    const { wrapper, store } = await mountDetail()
+    await wrapper.findAll('.tab')[1]!.trigger('click')
+    const game = { id: 'g1', bgg_id: 13, name: 'Catan', image_url: null, base_game_name: null }
+    store.plays = [
+      { id: 'p1', played_at: '2026-09-01', quantity: 2, duration_minutes: 90, game },
+      { id: 'p2', played_at: '2026-08-30', quantity: 1, duration_minutes: null, game },
+    ]
+    store.playsStats = {
+      total_plays: 3,
+      distinct_games: 1,
+      total_minutes: 180,
+      duration_known_plays: 2,
+      monthly_activity: [],
+      top_played: [
+        { game: { id: 'g1', name: 'Catan', image_url: null }, count: 3, breakdown: null },
+      ],
+    }
+    await flushPromises()
+
+    expect(wrapper.findAll('.play-month-head').map((head) => head.text())).toEqual([
+      'septiembre de 20262 partidas · 3 h',
+      'agosto de 20261 partida',
+    ])
+    expect(wrapper.find('.stats-bar').text()).toContain('3 h')
+    expect(wrapper.find('.top-played').text()).toContain('3 veces')
+    expect(wrapper.find('.play-actions').exists()).toBe(false)
+  })
+
+  it('keeps the plays already loaded when the next page fails', async () => {
+    const { wrapper, store } = await mountDetail()
+    await wrapper.findAll('.tab')[1]!.trigger('click')
+    store.plays = [
+      {
+        id: 'p1',
+        played_at: '2026-09-01',
+        quantity: 1,
+        duration_minutes: null,
+        game: { id: 'g1', bgg_id: 13, name: 'Catan', image_url: null, base_game_name: null },
+      },
+    ]
+    store.playsLastPage = 2
+    store.playsError = true
+    store.playsFailedPage = 2
+    await flushPromises()
+
+    expect(wrapper.find('.play-row').exists()).toBe(true)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+    expect(wrapper.find('.load-more').exists()).toBe(true)
+  })
+
   it('shows a retry option on the collection tab instead of an endless spinner when the fetch fails', async () => {
     // Can't close over the outer `store` here - it runs as part of
     // mounting, before mountDetail() has returned and assigned `store`

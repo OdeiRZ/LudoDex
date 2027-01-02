@@ -2,8 +2,10 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { isAxiosError } from 'axios'
+import { useI18n } from 'vue-i18n'
 import { apiClient } from '@/lib/api'
 import { getLocale } from '@/i18n'
+import { usePageTitle } from '@/composables/usePageTitle'
 import { fitsPlayers, statsWithExpansions, type EffectiveStats } from '@/lib/gameMeta'
 import GameCard from '@/components/GameCard.vue'
 import GameMeta from '@/components/GameMeta.vue'
@@ -22,6 +24,7 @@ interface PublicCollection {
 }
 
 const route = useRoute()
+const { t } = useI18n()
 const collection = ref<PublicCollection | null>(null)
 const loading = ref(true)
 // Inexistente, revocado y caducado se ven igual (el servidor responde 404 a los tres).
@@ -32,7 +35,9 @@ const search = ref('')
 const players = ref<number | null>(null)
 const showExpansions = ref(false)
 
-onMounted(async () => {
+async function load() {
+  loading.value = true
+  failed.value = false
   try {
     const { data } = await apiClient.get(`/public/collections/${route.params.token}`)
     collection.value = data.data
@@ -42,6 +47,15 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+}
+
+onMounted(load)
+
+// Con el nombre del dueño: quien guarda el enlace en favoritos lo reconoce.
+usePageTitle(() => {
+  if (collection.value) return t('publicCollection.title', { name: collection.value.owner_name })
+  if (notFound.value) return t('publicCollection.notFoundTitle')
+  return failed.value ? t('publicCollection.errorTitle') : null
 })
 
 const baseCount = computed(
@@ -89,7 +103,7 @@ function formatDate(iso: string): string {
 
 <template>
   <div class="public-collection">
-    <LoadingSpinner v-if="loading" />
+    <p v-if="loading" class="state"><LoadingSpinner :size="36" /></p>
 
     <div v-else-if="notFound" class="state" data-testid="public-not-found">
       <h1>{{ $t('publicCollection.notFoundTitle') }}</h1>
@@ -99,6 +113,7 @@ function formatDate(iso: string): string {
     <div v-else-if="failed || !collection" class="state" role="alert">
       <h1>{{ $t('publicCollection.errorTitle') }}</h1>
       <p>{{ $t('publicCollection.errorMessage') }}</p>
+      <button type="button" class="btn" @click="load">{{ $t('common.retry') }}</button>
     </div>
 
     <template v-else>
@@ -135,7 +150,7 @@ function formatDate(iso: string): string {
       <ul v-else class="games">
         <li v-for="game in visible" :key="game.id">
           <GameCard :image-url="game.image_url" :is-expansion="game.base_game_id !== null">
-            <h3>{{ game.name }}</h3>
+            <h2>{{ game.name }}</h2>
             <GameMeta
               class="game-meta"
               :year="game.year_published"
@@ -209,7 +224,7 @@ h1 {
   gap: var(--space-3);
 }
 
-h3 {
+.games h2 {
   font-size: 1rem;
   margin: 0;
 }
