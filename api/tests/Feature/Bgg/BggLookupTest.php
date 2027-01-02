@@ -66,6 +66,7 @@ it('looks up a game by its BGG id', function () {
         'bgg_id' => 13,
         'name' => 'Catan',
         'image_url' => 'https://example.com/catan.jpg',
+        'thumbnail_url' => 'https://example.com/catan_t.jpg',
         'year_published' => 1995,
         'min_age' => '10+',
         'bgg_rank' => 343,

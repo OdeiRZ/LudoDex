@@ -158,6 +158,7 @@ class BggImportService
                 'bgg_id' => $item['bgg_id'],
                 'name' => $item['name'],
                 'image_url' => $item['image_url'],
+                'thumbnail_url' => $item['thumbnail_url'],
                 'description' => $detail['description'] ?? null,
                 'min_players' => $item['min_players'],
                 'max_players' => $item['max_players'],
@@ -189,11 +190,11 @@ class BggImportService
             $tagsByBggId[$item['bgg_id']] = ['mechanics' => $mechanics, 'categories' => $categories];
         }
 
-        // En lotes: con 19 columnas por juego, más de 3.449 no caben en una sentencia
+        // En lotes: con 20 columnas por juego, más de 3.276 no caben en una sentencia
         // de PostgreSQL (65.535 parámetros).
         foreach (array_chunk($rows, self::UPSERT_CHUNK) as $lote) {
             Game::upsert($lote, uniqueBy: ['bgg_id'], update: [
-                'name', 'image_url', 'description', 'min_players', 'max_players', 'min_playtime_minutes',
+                'name', 'image_url', 'thumbnail_url', 'description', 'min_players', 'max_players', 'min_playtime_minutes',
                 'max_playtime_minutes', 'weight', 'year_published', 'min_age', 'bgg_rank',
                 'rating', 'is_cooperative', 'is_competitive', 'has_campaign', 'updated_at',
             ]);
@@ -201,7 +202,7 @@ class BggImportService
 
         foreach (array_chunk($rowsSinDetalle, self::UPSERT_CHUNK) as $lote) {
             Game::upsert($lote, uniqueBy: ['bgg_id'], update: [
-                'name', 'image_url', 'min_players', 'max_players', 'min_playtime_minutes',
+                'name', 'image_url', 'thumbnail_url', 'min_players', 'max_players', 'min_playtime_minutes',
                 'max_playtime_minutes', 'updated_at',
             ]);
         }

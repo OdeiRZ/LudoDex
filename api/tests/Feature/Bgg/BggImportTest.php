@@ -20,6 +20,7 @@ function collectionXml(string $subtype, ?array $item): string
     <items totalitems="1">
         <item objecttype="thing" objectid="{$item['id']}" subtype="{$subtype}" collid="1">
             <name sortindex="1">{$item['name']}</name>
+            <thumbnail>https://example.com/{$item['id']}_t.jpg</thumbnail>
             <image>{$item['image']}</image>
             <status own="{$item['own']}" wishlist="{$item['wishlist']}" prevowned="0" fortrade="0" want="0" wanttoplay="0" wanttobuy="0" wishlistpriority="0" preordered="0" lastmodified="2020-01-01 00:00:00"/>
             <numplays>0</numplays>

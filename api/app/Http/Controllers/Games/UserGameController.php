@@ -22,7 +22,7 @@ class UserGameController extends Controller
 {
     /** Campos del catálogo que, con un bgg_id, se toman de BGG y no de lo que escriba el usuario. */
     private const BGG_FIELDS = [
-        'name', 'image_url', 'description', 'year_published', 'min_age', 'bgg_rank', 'rating',
+        'name', 'image_url', 'thumbnail_url', 'description', 'year_published', 'min_age', 'bgg_rank', 'rating',
         'min_players', 'max_players', 'min_playtime_minutes', 'max_playtime_minutes', 'weight',
     ];
 

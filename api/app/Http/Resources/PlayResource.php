@@ -28,6 +28,7 @@ class PlayResource extends JsonResource
                 'bgg_id' => $this->game->bgg_id,
                 'name' => $this->game->name,
                 'image_url' => $this->game->image_url,
+                'thumbnail_url' => $this->game->thumbnail_url,
                 // Sin sinopsis: el modal de detalle la pide al abrirse (ver GameResource).
                 'base_game_name' => $this->game->baseGame?->name,
             ],

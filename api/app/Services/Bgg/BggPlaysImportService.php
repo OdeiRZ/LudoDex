@@ -218,6 +218,7 @@ class BggPlaysImportService
                 'bgg_id' => $bggId,
                 'name' => $nameByBggId[$bggId],
                 'image_url' => $detail['image_url'] ?? null,
+                'thumbnail_url' => $detail['thumbnail_url'] ?? null,
                 'description' => $detail['description'] ?? null,
                 'min_players' => $detail['min_players'] ?? null,
                 'max_players' => $detail['max_players'] ?? null,
@@ -240,7 +241,7 @@ class BggPlaysImportService
 
         foreach (array_chunk($rows, self::UPSERT_CHUNK) as $lote) {
             Game::upsert($lote, uniqueBy: ['bgg_id'], update: [
-                'name', 'image_url', 'description', 'min_players', 'max_players', 'min_playtime_minutes',
+                'name', 'image_url', 'thumbnail_url', 'description', 'min_players', 'max_players', 'min_playtime_minutes',
                 'max_playtime_minutes', 'weight', 'year_published', 'min_age', 'bgg_rank',
                 'rating', 'is_cooperative', 'is_competitive', 'has_campaign', 'updated_at',
             ]);

@@ -18,6 +18,7 @@ class Game extends Model
         'bgg_id',
         'name',
         'image_url',
+        'thumbnail_url',
         'description',
         'description_es',
         'year_published',
@@ -34,6 +35,16 @@ class Game extends Model
         'has_campaign',
         'base_game_id',
     ];
+
+    /** Quien cambia la portada a mano no da una miniatura: la de antes ya no es de esa imagen. */
+    protected static function booted(): void
+    {
+        static::updating(function (Game $game) {
+            if ($game->isDirty('image_url') && ! $game->isDirty('thumbnail_url')) {
+                $game->thumbnail_url = null;
+            }
+        });
+    }
 
     protected function casts(): array
     {

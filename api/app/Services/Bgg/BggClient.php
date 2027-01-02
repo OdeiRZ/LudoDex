@@ -34,7 +34,7 @@ class BggClient
      * value per request and defaults to boardgame-only, so expansions need a
      * second call - done here so callers don't have to know that.
      *
-     * @return array{status: 'pending'|'error'|'ready', message?: string, transient?: bool, items?: list<array{bgg_id: int, name: string, image_url: ?string, is_expansion: bool, min_players: ?int, max_players: ?int, min_playtime_minutes: ?int, max_playtime_minutes: ?int, collection_status: 'owned'|'wishlist'}>}
+     * @return array{status: 'pending'|'error'|'ready', message?: string, transient?: bool, items?: list<array{bgg_id: int, name: string, image_url: ?string, thumbnail_url: ?string, is_expansion: bool, min_players: ?int, max_players: ?int, min_playtime_minutes: ?int, max_playtime_minutes: ?int, collection_status: 'owned'|'wishlist'}>}
      */
     public function fetchCollection(string $username): array
     {
@@ -124,6 +124,7 @@ class BggClient
                 'bgg_id' => (int) $item['objectid'],
                 'name' => $this->shortText((string) $item->name),
                 'image_url' => $this->imageUrlOrNull($item->image ?? null),
+                'thumbnail_url' => $this->imageUrlOrNull($item->thumbnail ?? null),
                 'is_expansion' => (string) $item['subtype'] === 'boardgameexpansion',
                 'min_players' => $this->positiveIntOrNull($stats['minplayers'] ?? null),
                 'max_players' => $this->positiveIntOrNull($stats['maxplayers'] ?? null),
@@ -316,7 +317,7 @@ class BggClient
 
     /**
      * @param  list<int>  $bggIds
-     * @return array<int, array{name: string, image_url: ?string, description: ?string, mechanics: list<string>, categories: list<string>, weight: ?float, base_game_bgg_ids: list<int>, year_published: ?int, min_age: ?string, bgg_rank: ?int, rating: ?float, min_players: ?int, max_players: ?int, min_playtime_minutes: ?int, max_playtime_minutes: ?int}>
+     * @return array<int, array{name: string, image_url: ?string, thumbnail_url: ?string, description: ?string, mechanics: list<string>, categories: list<string>, weight: ?float, base_game_bgg_ids: list<int>, year_published: ?int, min_age: ?string, bgg_rank: ?int, rating: ?float, min_players: ?int, max_players: ?int, min_playtime_minutes: ?int, max_playtime_minutes: ?int}>
      */
     public function fetchGameDetails(array $bggIds): array
     {
@@ -490,7 +491,7 @@ class BggClient
      * path - keeping one shape here instead of two nearly-identical parsers
      * is what makes caching a single entry per id possible.
      *
-     * @return array{name: string, image_url: ?string, description: ?string, mechanics: list<string>, categories: list<string>, weight: ?float, base_game_bgg_ids: list<int>, year_published: ?int, min_age: ?string, bgg_rank: ?int, rating: ?float, min_players: ?int, max_players: ?int, min_playtime_minutes: ?int, max_playtime_minutes: ?int}
+     * @return array{name: string, image_url: ?string, thumbnail_url: ?string, description: ?string, mechanics: list<string>, categories: list<string>, weight: ?float, base_game_bgg_ids: list<int>, year_published: ?int, min_age: ?string, bgg_rank: ?int, rating: ?float, min_players: ?int, max_players: ?int, min_playtime_minutes: ?int, max_playtime_minutes: ?int}
      */
     private function parseGameDetail(SimpleXMLElement $item): array
     {
@@ -547,6 +548,7 @@ class BggClient
         return [
             'name' => $name,
             'image_url' => $this->imageUrlOrNull($item->image ?? null),
+            'thumbnail_url' => $this->imageUrlOrNull($item->thumbnail ?? null),
             'description' => $this->cleanDescription(isset($item->description) ? (string) $item->description : null),
             'mechanics' => $mechanics,
             'categories' => $categories,
@@ -629,7 +631,7 @@ class BggClient
      * "import from BGG" button - unlike fetchCollection, /thing answers
      * synchronously (no 202-while-queued state to poll).
      *
-     * @return array{status: 'ready'|'error', message?: string, transient?: bool, game?: array{bgg_id: int, name: string, image_url: ?string, description: ?string, year_published: ?int, min_age: ?string, bgg_rank: ?int, rating: ?float, min_players: ?int, max_players: ?int, min_playtime_minutes: ?int, max_playtime_minutes: ?int, weight: ?float, mechanics: list<string>, categories: list<string>}}
+     * @return array{status: 'ready'|'error', message?: string, transient?: bool, game?: array{bgg_id: int, name: string, image_url: ?string, thumbnail_url: ?string, description: ?string, year_published: ?int, min_age: ?string, bgg_rank: ?int, rating: ?float, min_players: ?int, max_players: ?int, min_playtime_minutes: ?int, max_playtime_minutes: ?int, weight: ?float, mechanics: list<string>, categories: list<string>}}
      */
     public function fetchGameByBggId(int $bggId): array
     {
@@ -768,8 +770,8 @@ class BggClient
     }
 
     /**
-     * @param  array{name: string, image_url: ?string, description: ?string, mechanics: list<string>, categories: list<string>, weight: ?float, base_game_bgg_ids: list<int>, year_published: ?int, min_age: ?string, bgg_rank: ?int, rating: ?float, min_players: ?int, max_players: ?int, min_playtime_minutes: ?int, max_playtime_minutes: ?int}  $detail
-     * @return array{bgg_id: int, name: string, image_url: ?string, description: ?string, year_published: ?int, min_age: ?string, bgg_rank: ?int, rating: ?float, min_players: ?int, max_players: ?int, min_playtime_minutes: ?int, max_playtime_minutes: ?int, weight: ?float, mechanics: list<string>, categories: list<string>, is_cooperative: bool, is_competitive: bool, has_campaign: bool}
+     * @param  array{name: string, image_url: ?string, thumbnail_url?: ?string, description: ?string, mechanics: list<string>, categories: list<string>, weight: ?float, base_game_bgg_ids: list<int>, year_published: ?int, min_age: ?string, bgg_rank: ?int, rating: ?float, min_players: ?int, max_players: ?int, min_playtime_minutes: ?int, max_playtime_minutes: ?int}  $detail
+     * @return array{bgg_id: int, name: string, image_url: ?string, thumbnail_url: ?string, description: ?string, year_published: ?int, min_age: ?string, bgg_rank: ?int, rating: ?float, min_players: ?int, max_players: ?int, min_playtime_minutes: ?int, max_playtime_minutes: ?int, weight: ?float, mechanics: list<string>, categories: list<string>, is_cooperative: bool, is_competitive: bool, has_campaign: bool}
      */
     private function buildLookupResult(int $bggId, array $detail): array
     {
@@ -777,6 +779,8 @@ class BggClient
             'bgg_id' => $bggId,
             'name' => $detail['name'],
             'image_url' => $detail['image_url'],
+            // La ficha puede venir de la caché de antes de guardar la miniatura.
+            'thumbnail_url' => $detail['thumbnail_url'] ?? null,
             'description' => $detail['description'],
             'year_published' => $detail['year_published'],
             'min_age' => $detail['min_age'],
