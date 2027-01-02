@@ -255,7 +255,9 @@ class BggImportService
             'updated_at' => $now,
         ], $items);
 
-        UserGame::upsert($rows, uniqueBy: ['user_id', 'game_id'], update: ['status', 'updated_at']);
+        foreach (array_chunk($rows, self::UPSERT_CHUNK) as $lote) {
+            UserGame::upsert($lote, uniqueBy: ['user_id', 'game_id'], update: ['status', 'updated_at']);
+        }
     }
 
     /**

@@ -24,13 +24,22 @@ use App\Http\Controllers\Games\UserGameController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
+// Identificadores numéricos: un número que no cabe en un entero no es "no válido", es una ruta
+// que no existe (404). Con whereNumber() a secas, uno de 20 cifras acababa en un 500.
+Route::patterns([
+    'id' => '[0-9]{1,18}',
+    'friend' => '[0-9]{1,18}',
+    'friendship' => '[0-9]{1,18}',
+    'block' => '[0-9]{1,18}',
+    'bggId' => '[0-9]{1,9}',
+]);
+
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:6,1');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])->middleware('throttle:6,1,forgot-password');
 Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:6,1,reset-password');
 Route::get('/email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
     ->middleware('throttle:6,1,email-verify')
-    ->whereNumber('id')
     ->name('verification.verify');
 
 // Colección pública de solo lectura, por enlace (ver PublicCollectionController). La
@@ -61,9 +70,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/friends/blocks', [BlockController::class, 'store'])->middleware('throttle:6,1,friend-block');
     Route::delete('/friends/blocks/{block}', [BlockController::class, 'destroy']);
 
-    Route::get('/friends/{friend}/games', [FriendCollectionController::class, 'index'])->whereNumber('friend');
-    Route::get('/friends/{friend}/plays', [FriendPlayController::class, 'index'])->whereNumber('friend');
-    Route::get('/friends/{friend}/plays/stats', [FriendPlayController::class, 'stats'])->whereNumber('friend');
+    Route::get('/friends/{friend}/games', [FriendCollectionController::class, 'index']);
+    Route::get('/friends/{friend}/plays', [FriendPlayController::class, 'index']);
+    Route::get('/friends/{friend}/plays/stats', [FriendPlayController::class, 'stats']);
 
     Route::get('/share-link', [ShareLinkController::class, 'show']);
     Route::post('/share-link', [ShareLinkController::class, 'store'])->middleware('throttle:20,1,share-link');
@@ -94,7 +103,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/bgg-imports/{bggImport}', [BggImportController::class, 'show'])->middleware('throttle:30,1,bgg-poll');
     Route::post('/bgg-imports/csv', [BggCsvImportController::class, 'store'])->middleware('throttle:6,1,bgg-csv');
 
-    Route::get('/bgg-lookup/games/{bggId}', [BggLookupController::class, 'show'])->middleware('throttle:12,1,bgg-lookup')->whereNumber('bggId');
+    Route::get('/bgg-lookup/games/{bggId}', [BggLookupController::class, 'show'])->middleware('throttle:12,1,bgg-lookup');
 
     Route::get('/plays', [PlayController::class, 'index']);
     Route::get('/plays/stats', [PlayController::class, 'stats']);

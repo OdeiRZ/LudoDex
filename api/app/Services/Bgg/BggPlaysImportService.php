@@ -45,7 +45,7 @@ class BggPlaysImportService
      *                      why the incremental fetch alone can't reach an
      *                      old-dated backfilled play no matter how often it
      *                      reruns.
-     * @return array{status: 'ready'|'error', message?: string, imported_count?: int}
+     * @return array{status: 'ready'|'error', message?: string, imported_count?: int, removed_count?: int}
      */
     public function import(string $username, User $user, bool $full = false): array
     {
@@ -75,7 +75,10 @@ class BggPlaysImportService
 
         $details = $missingBggIds !== [] ? $this->client->fetchGameDetails($missingBggIds) : [];
 
-        DB::transaction(function () use ($plays, $missingBggIds, $details, &$gameIdsByBggId, $user) {
+        $cuenta = mb_strtolower(trim($username));
+        $eliminadas = 0;
+
+        DB::transaction(function () use ($plays, $missingBggIds, $details, &$gameIdsByBggId, $user, $cuenta, $full, $result, &$eliminadas) {
             if ($missingBggIds !== []) {
                 // Array union (+), not spread ([...$a, ...$b]) - both are
                 // keyed by bgg_id (an int), and spreading an int-keyed array
@@ -84,10 +87,52 @@ class BggPlaysImportService
                 $gameIdsByBggId += $this->createMissingGames($plays, $missingBggIds, $details);
             }
 
-            $this->upsertPlays($plays, $gameIdsByBggId, $user);
+            $this->upsertPlays($plays, $gameIdsByBggId, $user, $cuenta);
+
+            if ($full && $result['complete']) {
+                $eliminadas = $this->removePlaysGoneFromBgg($plays, $user, $cuenta);
+            }
         });
 
-        return ['status' => 'ready', 'imported_count' => count($plays)];
+        return ['status' => 'ready', 'imported_count' => count($plays), 'removed_count' => $eliminadas];
+    }
+
+    /**
+     * Solo en una importación completa, que es la única que ve el historial entero: quita las
+     * partidas que se borraron en BGG, que antes se quedaban aquí para siempre contando en las
+     * estadísticas.
+     *
+     * Solo las de ESTA cuenta de BGG (plays.bgg_username): quien importa dos cuentas no pierde
+     * las de una al reimportar la otra. Las anteriores a esa columna no dicen de quién son; se
+     * dan por suyas si es la cuenta guardada en el perfil y no hay partidas de ninguna otra. Si
+     * BGG no devuelve ni una partida no se borra nada: un historial vacío de golpe es más
+     * probable que sea un nombre equivocado.
+     *
+     * @param  list<array{bgg_play_id: int}>  $plays
+     */
+    private function removePlaysGoneFromBgg(array $plays, User $user, string $cuenta): int
+    {
+        if ($plays === []) {
+            return 0;
+        }
+
+        $sinCuentaSonSuyas = $cuenta === mb_strtolower(trim((string) $user->bgg_username))
+            && $user->plays()->whereNotNull('bgg_username')->where('bgg_username', '!=', $cuenta)->doesntExist();
+
+        $enBgg = array_fill_keys(array_column($plays, 'bgg_play_id'), true);
+        $sobrantes = $user->plays()
+            ->where(fn ($query) => $query
+                ->where('bgg_username', $cuenta)
+                ->when($sinCuentaSonSuyas, fn ($q) => $q->orWhereNull('bgg_username')))
+            ->pluck('bgg_play_id', 'id')
+            ->reject(fn (int $bggPlayId) => isset($enBgg[$bggPlayId]))
+            ->keys();
+
+        foreach ($sobrantes->chunk(self::UPSERT_CHUNK) as $lote) {
+            $user->plays()->whereIn('id', $lote->all())->delete();
+        }
+
+        return $sobrantes->count();
     }
 
     /**
@@ -95,10 +140,16 @@ class BggPlaysImportService
      * from - BggClient::fetchPlays() then fetches the full history, same
      * as before this was added). Otherwise the latest played_at already
      * stored for this user, minus the overlap window above.
+     *
+     * Las fechas futuras no cuentan: BGG las admite, y una sola partida apuntada
+     * por error en 2030 hacía que todas las importaciones siguientes pidieran
+     * solo de 2030 en adelante, sin traer nunca nada nuevo.
      */
     private function incrementalMinDate(User $user): ?string
     {
-        $latestPlayedAt = $user->plays()->max('played_at');
+        $latestPlayedAt = $user->plays()
+            ->where('played_at', '<', Carbon::tomorrow()->addDay()->toDateString())
+            ->max('played_at');
 
         if ($latestPlayedAt === null) {
             return null;
@@ -165,11 +216,13 @@ class BggPlaysImportService
             $tagsByBggId[$bggId] = ['mechanics' => $mechanics, 'categories' => $categories];
         }
 
-        Game::upsert($rows, uniqueBy: ['bgg_id'], update: [
-            'name', 'image_url', 'description', 'min_players', 'max_players', 'min_playtime_minutes',
-            'max_playtime_minutes', 'weight', 'year_published', 'min_age', 'bgg_rank',
-            'rating', 'is_cooperative', 'is_competitive', 'has_campaign', 'updated_at',
-        ]);
+        foreach (array_chunk($rows, self::UPSERT_CHUNK) as $lote) {
+            Game::upsert($lote, uniqueBy: ['bgg_id'], update: [
+                'name', 'image_url', 'description', 'min_players', 'max_players', 'min_playtime_minutes',
+                'max_playtime_minutes', 'weight', 'year_published', 'min_age', 'bgg_rank',
+                'rating', 'is_cooperative', 'is_competitive', 'has_campaign', 'updated_at',
+            ]);
+        }
 
         $gameIdsByBggId = Game::whereIn('bgg_id', $missingBggIds)->pluck('id', 'bgg_id')->all();
 
@@ -197,7 +250,7 @@ class BggPlaysImportService
 
     private const UPSERT_CHUNK = 1000;
 
-    private function upsertPlays(array $plays, array $gameIdsByBggId, User $user): void
+    private function upsertPlays(array $plays, array $gameIdsByBggId, User $user, string $cuenta): void
     {
         $now = Carbon::now();
 
@@ -219,6 +272,7 @@ class BggPlaysImportService
                 'user_id' => $user->id,
                 'game_id' => $gameIdsByBggId[$play['bgg_id']],
                 'bgg_play_id' => $play['bgg_play_id'],
+                'bgg_username' => $cuenta,
                 'played_at' => $play['played_at'],
                 // smallint en la base: un valor absurdo de BGG no debe tumbar el lote.
                 'quantity' => min($play['quantity'], self::SMALLINT_MAX),
@@ -230,11 +284,11 @@ class BggPlaysImportService
             ];
         }
 
-        // En lotes: PostgreSQL admite 65.535 parámetros por sentencia y con 9 columnas
-        // por partida una cuenta de más de 7.281 partidas no cabía en una sola.
+        // En lotes: PostgreSQL admite 65.535 parámetros por sentencia y con 10 columnas
+        // por partida una cuenta de más de 6.553 partidas no cabía en una sola.
         foreach (array_chunk(array_values($unicas), self::UPSERT_CHUNK) as $lote) {
             Play::upsert($lote, uniqueBy: ['user_id', 'bgg_play_id'], update: [
-                'game_id', 'played_at', 'quantity', 'duration_minutes', 'updated_at',
+                'game_id', 'bgg_username', 'played_at', 'quantity', 'duration_minutes', 'updated_at',
             ]);
         }
     }

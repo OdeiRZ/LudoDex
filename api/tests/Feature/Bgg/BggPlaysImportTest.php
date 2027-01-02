@@ -291,3 +291,66 @@ it('answers 503 when every import slot is taken, instead of occupying another se
 
     $locks->each->release();
 });
+
+it('ignores a play dated in the future when working out where to resume', function () {
+    $user = actingAsUser();
+    $game = Game::factory()->create(['bgg_id' => 13]);
+    Play::factory()->for($user)->for($game)->create(['played_at' => '2026-02-10']);
+    Play::factory()->for($user)->for($game)->create(['played_at' => now()->addYears(3)->toDateString()]);
+
+    $minDate = null;
+    Http::fake(function (ClientRequest $request) use (&$minDate) {
+        parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+        $minDate = $query['mindate'] ?? null;
+
+        return Http::response('<?xml version="1.0" encoding="utf-8"?><plays total="0" page="1"></plays>');
+    });
+
+    postPlaysImport('odei')->assertOk();
+
+    expect($minDate)->toBe('2026-02-03');
+});
+
+it('removes on a full reimport the plays that were deleted on BGG, and only those of that account', function () {
+    $user = actingAsUser();
+    $game = Game::factory()->create(['bgg_id' => 13]);
+    Play::factory()->for($user)->for($game)->create(['bgg_play_id' => 1, 'bgg_username' => 'odei']);
+    Play::factory()->for($user)->for($game)->create(['bgg_play_id' => 2, 'bgg_username' => 'odei']);
+    Play::factory()->for($user)->for($game)->create(['bgg_play_id' => 3, 'bgg_username' => 'otra']);
+    Play::factory()->for($user)->for($game)->create(['bgg_play_id' => 4, 'bgg_username' => null]);
+    Play::factory()->for($game)->create(['bgg_play_id' => 2, 'bgg_username' => 'odei']);
+
+    fakePlaysOf('Odei', playXmlRow(1, 13, 'Catan', '2026-02-12'));
+
+    postPlaysImport('Odei', full: true)->assertOk()->assertJsonPath('data.removed_count', 1);
+
+    expect($user->plays()->orderBy('bgg_play_id')->pluck('bgg_play_id')->all())->toBe([1, 3, 4])
+        ->and(Play::count())->toBe(4);
+});
+
+it('treats plays without an account as belonging to the profile one when there is no other', function () {
+    $user = actingAsUser();
+    $user->update(['bgg_username' => 'Odei']);
+    $game = Game::factory()->create(['bgg_id' => 13]);
+    Play::factory()->for($user)->for($game)->create(['bgg_play_id' => 1, 'bgg_username' => null]);
+    Play::factory()->for($user)->for($game)->create(['bgg_play_id' => 2, 'bgg_username' => null]);
+
+    fakePlaysOf('odei', playXmlRow(1, 13, 'Catan', '2026-02-12'));
+
+    postPlaysImport('odei', full: true)->assertOk()->assertJsonPath('data.removed_count', 1);
+
+    expect($user->plays()->pluck('bgg_play_id')->all())->toBe([1]);
+});
+
+it('removes nothing on an ordinary reimport nor when BGG returns no plays at all', function () {
+    $user = actingAsUser();
+    $game = Game::factory()->create(['bgg_id' => 13]);
+    Play::factory()->for($user)->for($game)->create(['bgg_play_id' => 1, 'bgg_username' => 'odei', 'played_at' => '2026-02-10']);
+
+    fakePlaysOf('odei', '');
+
+    postPlaysImport('odei')->assertOk()->assertJsonPath('data.removed_count', 0);
+    postPlaysImport('odei', full: true)->assertOk()->assertJsonPath('data.removed_count', 0);
+
+    expect($user->plays()->count())->toBe(1);
+});

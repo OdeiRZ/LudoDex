@@ -87,3 +87,17 @@ it('caps each user at 300 API requests a minute, separately from other users', f
     $this->actingAs($user)->getJson('/api/user')->assertStatus(429);
     $this->actingAs($other)->getJson('/api/user')->assertOk();
 });
+
+it('answers 404, not 500, to an id that does not fit in an integer', function (string $method, string $path) {
+    actingAsUser();
+
+    $this->json($method, $path)->assertNotFound();
+})->with([
+    ['GET', '/api/friends/99999999999999999999/games'],
+    ['GET', '/api/friends/99999999999999999999/plays'],
+    ['POST', '/api/friends/requests/99999999999999999999/accept'],
+    ['DELETE', '/api/friends/requests/99999999999999999999'],
+    ['DELETE', '/api/friends/blocks/99999999999999999999'],
+    ['GET', '/api/bgg-lookup/games/99999999999999999999'],
+    ['GET', '/api/email/verify/99999999999999999999/abc'],
+]);

@@ -15,6 +15,7 @@ class Play extends Model
         'user_id',
         'game_id',
         'bgg_play_id',
+        'bgg_username',
         'played_at',
         'quantity',
         'duration_minutes',

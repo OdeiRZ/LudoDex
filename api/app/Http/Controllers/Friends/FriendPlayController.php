@@ -28,6 +28,9 @@ class FriendPlayController extends Controller
      */
     public function index(Request $request, int $friend): AnonymousResourceCollection
     {
+        // Sin esto, ?search[]=x llegaba como lista y acababa en un 500.
+        $request->validate(['search' => ['sometimes', 'nullable', 'string', 'max:255']]);
+
         $friendUser = $this->friendshipService->resolveAcceptedFriend($request->user(), $friend);
 
         // See FriendCollectionController::index()'s own comment for why

@@ -27,6 +27,9 @@ class PlayController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
+        // Sin esto, ?search[]=x llegaba como lista y acababa en un 500.
+        $request->validate(['search' => ['sometimes', 'nullable', 'string', 'max:255']]);
+
         $plays = $request->user()
             ->plays()
             ->with('game.baseGame')

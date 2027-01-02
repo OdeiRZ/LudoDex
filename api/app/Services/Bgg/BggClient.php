@@ -221,11 +221,12 @@ class BggClient
             }
 
             if ($xml->play->count() < 100) {
-                break;
+                return ['status' => 'ready', 'plays' => $plays, 'complete' => true];
             }
         }
 
-        return ['status' => 'ready', 'plays' => $plays];
+        // Cortado por el tope de páginas: quien lo use no puede dar el historial por entero.
+        return ['status' => 'ready', 'plays' => $plays, 'complete' => false];
     }
 
     /**

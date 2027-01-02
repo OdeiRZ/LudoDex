@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\DB;
 
 class GameTaxonomySyncer
 {
+    private const INSERT_CHUNK = 5000;
+
     /**
      * Exact replace, used by the manual add/edit form: the user sees the
      * full current list as tags and edits it directly (including removing
@@ -107,8 +109,11 @@ class GameTaxonomySyncer
             }
         }
 
-        if ($pivotRows !== []) {
-            DB::table($pivotTable)->insertOrIgnore($pivotRows);
+        // En lotes: PostgreSQL admite 65.535 parámetros por sentencia y una colección de
+        // unos 4.000 juegos lleva más de 33.000 parejas juego-mecánica; la importación
+        // entera se perdía (SQLite, el de los tests, no tiene ese límite).
+        foreach (array_chunk($pivotRows, self::INSERT_CHUNK) as $lote) {
+            DB::table($pivotTable)->insertOrIgnore($lote);
         }
     }
 

@@ -144,3 +144,9 @@ it('treats % and _ in the search as literal characters, not wildcards', function
 
     expect($names)->toBe(['100% Wild']);
 });
+
+it('answers 422, not 500, when the search arrives as a list', function () {
+    actingAsUser();
+
+    $this->getJson('/api/plays?search[]=catan')->assertUnprocessable();
+});
