@@ -536,7 +536,15 @@ reimportando cien veces ni esperando aparece, porque el filtro de fecha la
 descarta antes de siquiera consultarla (reportado directamente). `full:
 true` en el body de la petición se salta el filtro incremental por completo
 y trae el historial entero, igual que en la primera importación — expuesto
-en el frontend como la casilla "Reimportar todo el historial".
+en el frontend como la casilla "Reimportar todo el historial". Las partidas con
+fecha futura no cuentan para calcular desde cuándo pedir.
+
+La importación completa es también la única que **quita las partidas borradas en
+BGG** (`removed_count` en la respuesta), porque es la única que ve el historial
+entero. Cada partida guarda de qué cuenta de BGG vino (`plays.bgg_username`) y solo
+se quitan las de la cuenta importada; las anteriores a esa columna, solo si la
+cuenta es la del perfil y no hay partidas de ninguna otra. No se borra nada si BGG
+no devuelve ninguna partida o si el historial pasa del tope de 500 páginas.
 
 `BggClient::fetchPlays()` pagina contra `/plays` (100 partidas por página) y
 BGG limita la velocidad de peticiones consecutivas — reproducido

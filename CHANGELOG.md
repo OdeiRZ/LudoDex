@@ -7,6 +7,33 @@ proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Revisión de enero de 2027
+
+- **Las colecciones muy grandes ya se importan.** PostgreSQL admite 65.535 valores por
+  sentencia y las parejas juego-mecánica iban todas en una: con unos 4.000 juegos fallaba la
+  importación entera (SQLite, el de los tests, no tiene ese límite). Van por lotes, igual que
+  los juegos nuevos de las partidas y el estado de cada juego.
+- **Una partida con fecha futura ya no bloquea las importaciones.** La importación pide a BGG
+  desde la última partida guardada: una apuntada por error en 2030 hacía que no llegara
+  ninguna más.
+- **"Reimportar todo el historial" quita las partidas que se borraron en BGG**, y dice cuántas.
+  Antes se quedaban contando en las estadísticas. Solo las de la cuenta que se importa
+  (`plays.bgg_username`, nuevo) y nunca si BGG no devuelve ninguna.
+- **Después de importar se ve la colección nueva.** Si la app se había abierto directamente en
+  Importar, seguía enseñando la de antes. Tampoco desaparece un juego añadido mientras la lista
+  todavía se estaba cargando.
+- **Cambiar deprisa de un amigo a otro** ya no deja la colección o las partidas del primero bajo
+  el nombre del segundo.
+- **Cerrar sesión es inmediato**, sin esperar al servidor, y cancela lo que estuviera cargando.
+- **Los errores dicen qué pasa.** Importar enseña el motivo que da el servidor ("ese usuario no
+  existe", "ya hay una importación en marcha"), y el inicio de sesión, el registro y la
+  contraseña distinguen la falta de conexión de unos datos mal escritos.
+- **El filtro de jugadores de la colección pública funciona como el de "¿A qué jugamos?"**:
+  cuenta las expansiones y no esconde los juegos de los que BGG no da el número.
+- **Una búsqueda o un identificador mal formados** responden 422 o 404, no un 500.
+- **CI**: Prettier, las pruebas e2e bloquean el despliegue, el aviso a Render se reintenta y
+  Dependabot deja de proponer saltos mayores. Dependencias al día, sin avisos.
+
 ### Auditoría de diciembre (2.ª parte)
 
 - **El alta manual con `bgg_id` toma los datos de BGG.** El catálogo es compartido: quien

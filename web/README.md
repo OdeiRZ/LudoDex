@@ -56,9 +56,8 @@ sin las claves de BGG ni de DeepL: ninguna prueba llama a servicios externos.
   `api/database/e2e.sqlite`, y el `migrate:fresh` usa `--database=sqlite`
   explícito: aunque `api/.env` apunte a Neon, nunca toca otra base.
 - **Requisitos:** Chrome instalado (usa `channel: 'chrome'`) y PHP con sqlite.
-- **En CI** es el trabajo `e2e`, informativo de momento (no bloquea el
-  despliegue hasta que demuestre ser estable) y con opcache/JIT desactivados en
-  PHP: el API de pruebas es un proceso largo y con ellos activos se vio un fallo
+- **En CI** es el trabajo `e2e`, que **bloquea el despliegue de la API** si falla, con
+  opcache/JIT desactivados en PHP: el API de pruebas es un proceso largo y con ellos activos se vio un fallo
   del motor en PequeDex. Aparte, el trabajo `audit` ejecuta
   `npm audit --omit=dev` y tampoco bloquea el despliegue: un aviso nuevo de un
   tercero pone el CI en rojo para que se vea, sin impedir publicar un cambio
