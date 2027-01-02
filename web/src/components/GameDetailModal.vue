@@ -102,6 +102,8 @@ const descriptionLoadFailed = ref(false)
 async function loadDescription() {
   if (props.game.description !== undefined) return
 
+  loadingDescription.value = true
+  descriptionLoadFailed.value = false
   try {
     const loaded = await games.fetchDescription(props.game.id)
     description.value = loaded.description
@@ -289,7 +291,8 @@ onUnmounted(() => {
         @saved="loggingPlay = false"
         @cancel="loggingPlay = false"
       />
-      <div v-else class="modal-actions">
+      <!-- v-show y no v-else: al cerrar el formulario, el foco vuelve a este botón. -->
+      <div v-show="!loggingPlay" class="modal-actions">
         <button v-press type="button" class="btn btn-primary log-play" @click="loggingPlay = true">
           {{ $t('gameDetail.logPlay') }}
         </button>
@@ -306,9 +309,12 @@ onUnmounted(() => {
       <p v-if="loadingDescription" class="modal-description-empty" role="status">
         <LoadingSpinner :size="22" />
       </p>
-      <p v-else-if="descriptionLoadFailed" role="alert" class="alert alert-error">
-        {{ $t('picker.descriptionLoadError') }}
-      </p>
+      <div v-else-if="descriptionLoadFailed" class="modal-load-error">
+        <p role="alert" class="alert alert-error">{{ $t('picker.descriptionLoadError') }}</p>
+        <button type="button" class="btn" @click="loadDescription">
+          {{ $t('common.retry') }}
+        </button>
+      </div>
       <p v-else-if="displayDescription" class="modal-description">
         <span
           v-if="isUntranslated"

@@ -86,6 +86,24 @@ describe('PlayForm', () => {
     })
   })
 
+  it('takes the focus when it opens and gives it back when it closes', async () => {
+    const opener = document.createElement('button')
+    document.body.append(opener)
+    opener.focus()
+
+    const wrapper = mount(PlayForm, {
+      props: { gameId: 'g1' },
+      global: { plugins: [i18n] },
+      attachTo: document.body,
+    })
+    expect(document.activeElement).toBe(wrapper.element)
+
+    wrapper.unmount()
+    await flushPromises()
+    expect(document.activeElement).toBe(opener)
+    opener.remove()
+  })
+
   it('keeps the form open and shows why when the API rejects it', async () => {
     vi.spyOn(usePlaysStore(), 'createPlay').mockRejectedValue(
       new AxiosError('422', undefined, undefined, undefined, {

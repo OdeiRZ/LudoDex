@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { computed, reactive, ref, useId } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  useId,
+  useTemplateRef,
+} from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useGamesStore } from '@/stores/games'
 import { usePlaysStore, type Play } from '@/stores/plays'
@@ -64,6 +73,22 @@ async function onSubmit() {
   }
 }
 
+// El botón que lo abre se esconde al hacerlo y el foco se perdía: con teclado había que volver a
+// empezar desde arriba. Pasa al formulario y, al cerrarlo, vuelve a donde estaba.
+const formRef = useTemplateRef('formRef')
+let openedFrom: HTMLElement | null = null
+
+onMounted(() => {
+  openedFrom = document.activeElement as HTMLElement | null
+  formRef.value?.focus()
+})
+
+onBeforeUnmount(() => {
+  void nextTick(() => {
+    if (openedFrom?.isConnected) openedFrom.focus()
+  })
+})
+
 function onCancel() {
   feedback.cancel()
   emit('cancel')
@@ -72,7 +97,9 @@ function onCancel() {
 
 <template>
   <form
+    ref="formRef"
     class="play-form"
+    tabindex="-1"
     :aria-label="$t(play ? 'playForm.editTitle' : 'playForm.title')"
     @submit.prevent="onSubmit"
   >
@@ -129,6 +156,10 @@ function onCancel() {
 </template>
 
 <style scoped>
+.play-form:focus {
+  outline: none;
+}
+
 .play-form {
   display: flex;
   flex-direction: column;

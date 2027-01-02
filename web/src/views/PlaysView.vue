@@ -390,7 +390,7 @@ onMounted(() => {
     >
       <template #actions="{ play }">
         <!-- Las importadas de BGG se cambian allí: aquí volverían a su estado anterior. -->
-        <div v-if="play.is_manual && editingPlayId !== play.id" class="play-actions">
+        <div v-if="play.is_manual" v-show="editingPlayId !== play.id" class="play-actions">
           <button
             type="button"
             class="btn"
