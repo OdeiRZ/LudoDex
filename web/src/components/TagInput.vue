@@ -143,6 +143,8 @@ function onBlur() {
         :placeholder="$t('tagInput.placeholder')"
         @keydown="onKeydown"
         @focus="isOpen = true"
+        @input="isOpen = true"
+        @click="isOpen = true"
         @blur="onBlur"
       />
 

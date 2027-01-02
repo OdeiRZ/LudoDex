@@ -80,7 +80,10 @@ onUnmounted(() => current?.abort())
     <p v-else-if="results?.length === 0" role="status" class="bgg-search-empty">
       {{ $t('gameForm.bggSearchEmpty') }}
     </p>
-    <ul v-else-if="results" class="bgg-results" :aria-label="$t('gameForm.bggSearchResults')">
+    <p v-if="results?.length" role="status" class="sr-only">
+      {{ $t('gameForm.bggSearchCount', { count: results.length }, results.length) }}
+    </p>
+    <ul v-if="results?.length" class="bgg-results" :aria-label="$t('gameForm.bggSearchResults')">
       <li v-for="result in results" :key="result.bgg_id">
         <button type="button" class="bgg-result" :disabled="disabled" @click="onPick(result)">
           <span class="bgg-result-name">{{ result.name }}</span>

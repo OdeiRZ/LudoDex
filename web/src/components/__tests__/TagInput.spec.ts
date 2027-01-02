@@ -152,6 +152,17 @@ describe('TagInput', () => {
     expect(wrapper.emitted('update:modelValue')).toEqual([[['da']]])
   })
 
+  it('offers suggestions again for the next tag after picking one', async () => {
+    const wrapper = mountTagInput([], ['Dados', 'Cartas'])
+    const input = wrapper.find('input')
+    await input.trigger('focus')
+    await wrapper.find('.suggestion').trigger('mousedown')
+    expect(wrapper.find('.suggestions').exists()).toBe(false)
+
+    await input.setValue('cart')
+    expect(wrapper.find('.suggestions').exists()).toBe(true)
+  })
+
   it('opens the closed list again with the arrow keys', async () => {
     const wrapper = mountTagInput([], ['Dados'])
     const input = wrapper.find('input')

@@ -4,7 +4,6 @@ export default {
     tooManyRequests: 'Too many attempts in a row. Wait a minute and try again.',
     serverError:
       'The server is not responding right now. It may be waking up: try again in half a minute.',
-    save: 'Save',
     saving: 'Saving…',
     loading: 'Loading…',
     coldStartHint: 'Server was asleep: this might take a few seconds.',
@@ -173,6 +172,7 @@ export default {
     bggSearchError: "Couldn't search BoardGameGeek.",
     bggSearchEmpty: 'BGG has no game with that name. Try its English title.',
     bggSearchResults: 'BGG results',
+    bggSearchCount: '{count} BGG result | {count} BGG results',
     bggSearchExpansion: 'Expansion',
     bggIdPlaceholder: 'BGG game ID',
     bggFillButton: 'Fill from BGG',
@@ -240,6 +240,7 @@ export default {
     quantity: 'Times',
     minutes: 'Minutes (optional)',
     submit: 'Save play',
+    noGames: 'Your collection is empty: add the game first.',
     duplicateHint:
       'It stays in LudoDex only. If you also log it on BGG, it will show up twice when you import your history.',
     saved: 'Play logged.',
@@ -319,7 +320,7 @@ export default {
       data: {
         title: 'What data it stores',
         paragraphs: [
-          'Your account details: name, email address and password (stored encrypted, never in plain text). And what you add to the app: the games in your collection and their details, your plays, your friends and friend requests, and your visibility settings. For each open session it keeps the browser, the system and when it was last used, so you can recognise it and close it.',
+          'Your account details: name, email address and password (stored encrypted, never in plain text). And what you add to the app: the games in your collection and their details, your plays, your friends and friend requests, your visibility settings and the language you use the app in. For each open session it keeps the browser, the system and when it was last used, so you can recognise it and close it.',
           'If you turn it on, you can create a public link to your collection: anyone who has it will see your name and the games you own (not your wishlist, your plays or your email), with no account needed. It expires after 7 days unless you choose otherwise, and you can stop sharing it at any time from your profile.',
         ],
       },
@@ -344,7 +345,7 @@ export default {
       storage: {
         title: 'Cookies and storage',
         paragraphs: [
-          "It uses no tracking cookies. It keeps your session identifier and your preferences (language and theme) in your browser's local storage.",
+          "It uses no tracking cookies. It keeps your session identifier, your preferences (language, theme and how you view lists) and a copy of your collection, so the app opens faster, in your browser's local storage. That copy is deleted when you log out.",
         ],
       },
       deletion: {

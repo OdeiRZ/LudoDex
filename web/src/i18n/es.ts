@@ -4,7 +4,6 @@ export default {
     tooManyRequests: 'Demasiados intentos seguidos. Espera un minuto y vuelve a probar.',
     serverError:
       'El servidor no responde ahora mismo. Puede estar despertando: inténtalo de nuevo en medio minuto.',
-    save: 'Guardar',
     saving: 'Guardando…',
     loading: 'Cargando…',
     coldStartHint: 'Servidor inactivo: puede tardar unos segundos.',
@@ -173,6 +172,7 @@ export default {
     bggSearchError: 'No se ha podido buscar en BoardGameGeek.',
     bggSearchEmpty: 'BGG no encuentra ningún juego con ese nombre. Prueba con el título en inglés.',
     bggSearchResults: 'Resultados de BGG',
+    bggSearchCount: '{count} resultado de BGG | {count} resultados de BGG',
     bggSearchExpansion: 'Expansión',
     bggIdPlaceholder: 'Id del juego en BGG',
     bggFillButton: 'Rellenar desde BGG',
@@ -240,6 +240,7 @@ export default {
     quantity: 'Veces',
     minutes: 'Minutos (opcional)',
     submit: 'Guardar partida',
+    noGames: 'Tu colección está vacía: añade antes el juego.',
     duplicateHint:
       'Queda solo en LudoDex. Si también la registras en BGG, al importar tu historial saldrá dos veces.',
     saved: 'Partida apuntada.',
@@ -319,7 +320,7 @@ export default {
       data: {
         title: 'Qué datos guarda',
         paragraphs: [
-          'Los de tu cuenta: nombre, correo electrónico y contraseña (que se guarda cifrada; nunca en claro). Y lo que tú metes en la app: los juegos de tu colección y sus datos, tus partidas, tus amigos y las solicitudes de amistad, y tus ajustes de visibilidad. De cada sesión abierta se guardan el navegador, el sistema y la fecha del último uso, para que puedas reconocerla y cerrarla.',
+          'Los de tu cuenta: nombre, correo electrónico y contraseña (que se guarda cifrada; nunca en claro). Y lo que tú metes en la app: los juegos de tu colección y sus datos, tus partidas, tus amigos y las solicitudes de amistad, tus ajustes de visibilidad y el idioma en que usas la app. De cada sesión abierta se guardan el navegador, el sistema y la fecha del último uso, para que puedas reconocerla y cerrarla.',
           'Si tú lo activas, puedes crear un enlace público a tu colección: cualquiera que lo tenga verá tu nombre y los juegos que tienes (no tu lista de deseos, ni tus partidas, ni tu correo), sin necesidad de cuenta. Caduca a los 7 días salvo que elijas otra cosa, y puedes dejar de compartirlo cuando quieras desde tu perfil.',
         ],
       },
@@ -344,7 +345,7 @@ export default {
       storage: {
         title: 'Cookies y almacenamiento',
         paragraphs: [
-          'No usa cookies de seguimiento. Guarda en el almacenamiento local de tu navegador el identificador de tu sesión y tus preferencias (idioma y tema).',
+          'No usa cookies de seguimiento. Guarda en el almacenamiento local de tu navegador el identificador de tu sesión, tus preferencias (idioma, tema y forma de ver las listas) y una copia de tu colección para abrir la app más deprisa, que se borra al cerrar la sesión.',
         ],
       },
       deletion: {

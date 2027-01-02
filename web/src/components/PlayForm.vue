@@ -109,6 +109,9 @@ function onCancel() {
         <option value="" disabled>{{ $t('playForm.chooseGame') }}</option>
         <option v-for="[gameId, name] in options" :key="gameId" :value="gameId">{{ name }}</option>
       </select>
+      <p v-if="games.loaded && options.length === 0" role="status" class="play-form-hint">
+        {{ $t('playForm.noGames') }}
+      </p>
     </div>
 
     <div class="play-form-row">

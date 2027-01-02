@@ -104,6 +104,17 @@ describe('PlayForm', () => {
     opener.remove()
   })
 
+  it('says so when there is no game in the collection to choose from', async () => {
+    const games = useGamesStore()
+    games.collection = []
+    games.loaded = true
+
+    const wrapper = mount(PlayForm, { global: { plugins: [i18n] } })
+    expect(wrapper.find('.play-form-game [role="status"]').text()).toBe(
+      i18n.global.t('playForm.noGames'),
+    )
+  })
+
   it('keeps the form open and shows why when the API rejects it', async () => {
     vi.spyOn(usePlaysStore(), 'createPlay').mockRejectedValue(
       new AxiosError('422', undefined, undefined, undefined, {
